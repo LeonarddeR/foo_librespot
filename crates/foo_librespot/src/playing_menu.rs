@@ -17,6 +17,7 @@ use foxide2k::playback;
 
 use crate::open_playlist::SpotifyMenu;
 use crate::playlist_window;
+use crate::related::Action;
 use crate::spotify_menu::{
 	Kind, Source, SpotifyItem, open, open_artists, shown_among, spotify_item,
 };
@@ -46,7 +47,7 @@ impl MainMenuCommand for PlayingAlbum {
 	}
 
 	fn execute() -> Result<()> {
-		open(playing(), Source::Playing, Self::NAME, Related::Album);
+		open(playing(), Source::Playing, Self::NAME, Related::Album, Action::Open);
 		Ok(())
 	}
 }
@@ -67,7 +68,7 @@ impl MainMenuCommand for PlayingArtist {
 	}
 
 	fn execute() -> Result<()> {
-		open_artists(playing(), Source::Playing, Self::NAME);
+		open_artists(playing(), Source::Playing, Self::NAME, Action::Open);
 		Ok(())
 	}
 }
@@ -88,7 +89,7 @@ impl MainMenuCommand for PlayingRadio {
 	}
 
 	fn execute() -> Result<()> {
-		open(playing(), Source::Playing, Self::NAME, Related::Radio);
+		open(playing(), Source::Playing, Self::NAME, Related::Radio, Action::Open);
 		Ok(())
 	}
 }
@@ -108,7 +109,7 @@ impl MainMenuCommand for PlayingShow {
 	}
 
 	fn execute() -> Result<()> {
-		open(playing(), Source::Playing, Self::NAME, Related::Show);
+		open(playing(), Source::Playing, Self::NAME, Related::Show, Action::Open);
 		Ok(())
 	}
 }

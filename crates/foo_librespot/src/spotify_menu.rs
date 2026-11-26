@@ -24,7 +24,7 @@ use foxide2k::popup::PopupIcon;
 
 use crate::artist_window;
 use crate::errors::show_message;
-use crate::related::open_related;
+use crate::related::{Action, open_related};
 
 /// The Spotify submenu at the bottom of the right-click menu.
 pub struct SpotifyGroup;
@@ -51,7 +51,7 @@ impl ContextMenuCommand for OpenAlbum {
 	}
 
 	fn execute(selection: &HandleList<'_>) -> Result<()> {
-		open(spotify_items(selection), Source::Selection, Self::NAME, Related::Album);
+		open(spotify_items(selection), Source::Selection, Self::NAME, Related::Album, Action::Open);
 		Ok(())
 	}
 }
@@ -72,7 +72,7 @@ impl ContextMenuCommand for OpenArtist {
 	}
 
 	fn execute(selection: &HandleList<'_>) -> Result<()> {
-		open_artists(spotify_items(selection), Source::Selection, Self::NAME);
+		open_artists(spotify_items(selection), Source::Selection, Self::NAME, Action::Open);
 		Ok(())
 	}
 }
@@ -93,7 +93,7 @@ impl ContextMenuCommand for TrackRadio {
 	}
 
 	fn execute(selection: &HandleList<'_>) -> Result<()> {
-		open(spotify_items(selection), Source::Selection, Self::NAME, Related::Radio);
+		open(spotify_items(selection), Source::Selection, Self::NAME, Related::Radio, Action::Open);
 		Ok(())
 	}
 }
@@ -114,7 +114,7 @@ impl ContextMenuCommand for OpenShow {
 	}
 
 	fn execute(selection: &HandleList<'_>) -> Result<()> {
-		open(spotify_items(selection), Source::Selection, Self::NAME, Related::Show);
+		open(spotify_items(selection), Source::Selection, Self::NAME, Related::Show, Action::Open);
 		Ok(())
 	}
 }
@@ -188,7 +188,7 @@ pub fn spotify_items(selection: &HandleList<'_>) -> impl Iterator<Item = Spotify
 
 /// How a command that opens from `kind` shows for `selection`, read from the paths alone, as
 /// [`shown_among`] says. Hidden when the selection can't be read.
-fn shown_for(selection: &HandleList<'_>, kind: Kind) -> Shown {
+pub fn shown_for(selection: &HandleList<'_>, kind: Kind) -> Shown {
 	let mut tally = Tally::new(kind);
 	let read = selection.try_for_each_path(|path| {
 		parse_item(path).map_or(ControlFlow::Continue(()), |item| tally.add(item))
@@ -253,34 +253,42 @@ fn the_one(
 }
 
 /// Opens `what` for the one Spotify item in `items`, taken from `source`, when it is of the kind
-/// `what` opens from.
+/// `what` opens from, or copies its web link, as `action` says.
 pub fn open(
 	items: impl IntoIterator<Item = SpotifyItem>,
 	source: Source,
 	command: &str,
 	what: Related,
+	action: Action,
 ) {
 	if let Some((item, track)) = the_one(items, Kind::opening(&what), source, command) {
-		open_related(item, what, title_of(item, &track), None);
+		open_related(item, what, title_of(item, &track), None, action);
 	}
 }
 
 /// Asks Spotify for every artist of the one Spotify track in `items`, taken from `source`, as
-/// [`OpenArtist`] does: one opens in its tab, several fill the artist window. When foobar2000
-/// stores two or more for the track, the window says "Loading…" meanwhile.
-pub fn open_artists(items: impl IntoIterator<Item = SpotifyItem>, source: Source, command: &str) {
+/// [`OpenArtist`] does: one opens in its tab, or has its web link copied, as `action` says;
+/// several fill the artist window. When foobar2000 stores two or more for the track, the window
+/// says "Loading…" meanwhile.
+pub fn open_artists(
+	items: impl IntoIterator<Item = SpotifyItem>,
+	source: Source,
+	command: &str,
+	action: Action,
+) {
 	if let Some((item, track)) = the_one(items, Kind::Track, source, command) {
 		let ticket = if stored_artists(&track).len() >= 2 {
-			artist_window::show_loading()
+			artist_window::show_loading(action)
 		} else {
-			artist_window::take_ticket()
+			artist_window::take_ticket(action)
 		};
-		open_related(item, Related::Artist, title_of(item, &track), Some(ticket));
+		open_related(item, Related::Artist, title_of(item, &track), Some(ticket), action);
 	}
 }
 
-/// What a failure calls the track: its stored title, or its Spotify URI when it has none.
-fn title_of(item: ItemId, track: &Track) -> String {
+/// What the console and a failure call the track: its stored title, or its Spotify URI when it has
+/// none.
+pub fn title_of(item: ItemId, track: &Track) -> String {
 	track
 		.meta("TITLE")
 		.ok()

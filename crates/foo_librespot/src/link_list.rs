@@ -1,8 +1,8 @@
 //! What "Open playlist…" and "Open artist…" share: a window that lists Spotify links under a
 //! label, with a status line, Open and Close. Open, Enter or a double click opens the link picked
-//! in a playlist tab named after it, as [`open_in_tab`] opens any link, and closes the window.
-//! "Add to playlist…" lays its window out the same way, with a list and buttons of its own
-//! ([`template_with`]).
+//! in a playlist tab named after it, as [`open_in_tab`] opens any link, and closes the window; a
+//! window can copy its web link instead ([`LinkList::copy_pick`]). "Add to playlist…" lays its
+//! window out the same way, with a list and buttons of its own ([`template_with`]).
 
 use foo_librespot_core::link::Link;
 use foo_librespot_core::related::Opened;
@@ -15,6 +15,7 @@ use foxide2k_ui::style::{
 use foxide2k_ui::template::{ControlClass, DialogTemplate, shell_font};
 
 use crate::account::item;
+use crate::clipboard::copy_links;
 use crate::errors::report_failure;
 use crate::tabs::open_in_tab;
 
@@ -160,6 +161,16 @@ impl LinkList {
 			let name = &entry.name;
 			report_failure(&format!("can't open {name}"), title, name, &error.message);
 		}
+		destroy(dialog);
+	}
+
+	/// Copies the web link of the entry selected in list `id`, as a `noun` link named after the
+	/// entry, and closes the window; does nothing when none is selected.
+	pub fn copy_pick(&self, dialog: Dialog, id: u16, noun: &str) {
+		let Some(entry) = self.selected(dialog, id) else {
+			return;
+		};
+		copy_links(&[entry.link.web_url()], noun, &entry.name);
 		destroy(dialog);
 	}
 

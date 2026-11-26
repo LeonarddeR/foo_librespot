@@ -4,6 +4,7 @@ use std::fmt::Display;
 use std::sync::OnceLock;
 
 use foxide2k::console;
+#[cfg(not(test))]
 use foxide2k::host::host;
 
 use crate::errors::report_failure;
@@ -14,8 +15,10 @@ pub trait Clipboard: Send + Sync {
 }
 
 /// The Windows clipboard, owned by foobar2000's main window.
+#[cfg(not(test))]
 struct WindowsClipboard;
 
+#[cfg(not(test))]
 impl Clipboard for WindowsClipboard {
 	fn set_text(&self, text: &str) -> Result<(), String> {
 		foxide2k_ui::clipboard::set_text(host().main_window(), text).map_err(|error| error.message)
@@ -24,9 +27,19 @@ impl Clipboard for WindowsClipboard {
 
 static CLIPBOARD: OnceLock<Box<dyn Clipboard>> = OnceLock::new();
 
-/// The clipboard in use: the Windows clipboard, or the one a test installed.
+/// The clipboard in use: the Windows clipboard.
+#[cfg(not(test))]
 fn clipboard() -> &'static dyn Clipboard {
 	CLIPBOARD.get_or_init(|| Box::new(WindowsClipboard)).as_ref()
+}
+
+/// The clipboard the test installed. Panics when it installed none.
+#[cfg(test)]
+fn clipboard() -> &'static dyn Clipboard {
+	CLIPBOARD
+		.get()
+		.expect("no clipboard installed: call crate::testing::installed_clipboard() first")
+		.as_ref()
 }
 
 /// Makes `clipboard()` return `fake` in this test process.
@@ -37,7 +50,6 @@ pub fn install(fake: Box<dyn Clipboard>) {
 
 /// Copies `links`, one per line, and says in the console that the `noun` link of `subject`, or
 /// the links of `subject`, were copied. A failure goes to [`report_copy_failure`].
-#[cfg_attr(not(test), expect(dead_code, reason = "no caller yet"))]
 pub fn copy_links(links: &[String], noun: &str, subject: &str) {
 	let several = links.len() > 1;
 	match clipboard().set_text(&links.join("\r\n")) {

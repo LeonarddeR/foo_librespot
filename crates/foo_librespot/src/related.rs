@@ -1,10 +1,10 @@
 //! Opening what a Spotify track belongs to, its album, an artist, its radio or its show, in a
-//! playlist tab of its own.
+//! playlist tab of its own, or copying its web link.
 //!
-//! The lookup runs in the background; the tab opens on the main thread once it ends. When a
-//! track's artists are asked for and it has several, the artist window lists them instead, if
-//! no newer lookup of every artist has listed them or said "Loading…" since. A lookup that the
-//! artist window says "Loading…" for settles that window whatever it finds
+//! The lookup runs in the background; the tab opens, or the link is copied, on the main thread
+//! once it ends. When a track's artists are asked for and it has several, the artist window lists
+//! them instead, if no newer lookup of every artist has listed them or said "Loading…" since. A
+//! lookup that the artist window says "Loading…" for settles that window whatever it finds
 //! ([`artist_window::settle`]). Every failure is told in the console and a popup; none reaches
 //! foobar2000.
 
@@ -18,17 +18,39 @@ use foxide2k::main_thread;
 
 use crate::artist_window::{self, Ticket};
 use crate::backend::backend;
+use crate::clipboard::{copy_links, report_copy_failure};
 use crate::errors::report_failure;
 use crate::first_use::ask_for_login;
 use crate::tabs::open_in_tab;
 
-/// Starts finding `what` for `item` and returns at once; what was found then opens in its tab.
-/// `title` names the track in a failure: its stored title, or its URI. A lookup of every artist
-/// holds the `ticket` from [`artist_window::show_loading`], when the window says "Loading…" for
-/// it, or else from [`artist_window::take_ticket`]. Main thread only.
-pub fn open_related(item: ItemId, what: Related, title: String, ticket: Option<Ticket>) {
+/// What happens to what a lookup found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+	/// It opens in a playlist tab.
+	Open,
+	/// Its web link is copied to the clipboard.
+	#[cfg_attr(not(test), expect(dead_code, reason = "no caller yet"))]
+	Copy,
+}
+
+/// Starts finding `what` for `item` and returns at once; what was found then opens in its tab, or
+/// has its web link copied, as `action` says. `title` names the track in the console and in a
+/// failure: its stored title, or its URI. A lookup of every artist holds the `ticket` from
+/// [`artist_window::show_loading`], when the window says "Loading…" for it, or else from
+/// [`artist_window::take_ticket`]. Main thread only.
+pub fn open_related(
+	item: ItemId,
+	what: Related,
+	title: String,
+	ticket: Option<Ticket>,
+	action: Action,
+) {
 	let noun = noun(&what);
-	backend().related(item, what, Box::new(move |result| end(result, noun, &title, ticket)));
+	backend().related(
+		item,
+		what,
+		Box::new(move |result| end(result, noun, &title, ticket, action)),
+	);
 }
 
 /// What a failure calls `what`.
@@ -42,9 +64,15 @@ const fn noun(what: &Related) -> &'static str {
 }
 
 /// On the main thread, settles the artist window for the lookup that held `ticket`, and opens
-/// what the lookup found; several artists are the artist window's to list. Otherwise asks for a
-/// login, or says why it failed, on this thread.
-fn end(result: Result<Found, CoreError>, noun: &'static str, title: &str, ticket: Option<Ticket>) {
+/// what the lookup found or copies its web link, as `action` says; several artists are the
+/// artist window's to list. Otherwise asks for a login, or says why it failed, on this thread.
+fn end(
+	result: Result<Found, CoreError>,
+	noun: &'static str,
+	title: &str,
+	ticket: Option<Ticket>,
+	action: Action,
+) {
 	let found = match result {
 		Ok(found) => found,
 		Err(error) => {
@@ -54,7 +82,7 @@ fn end(result: Result<Found, CoreError>, noun: &'static str, title: &str, ticket
 			return match error {
 				CoreError::NotLoggedIn => ask_for_login(),
 				CoreError::Aborted => {}
-				error => fail(noun, title, &error),
+				error => fail(action, noun, title, &error),
 			};
 		}
 	};
@@ -64,17 +92,20 @@ fn end(result: Result<Found, CoreError>, noun: &'static str, title: &str, ticket
 			if let Some(ticket) = ticket {
 				artist_window::settle(ticket, None);
 			}
-			open(&opened, noun, &queued_title);
+			match action {
+				Action::Open => open(&opened, noun, &queued_title),
+				Action::Copy => copy_links(&[opened.link.web_url()], noun, &queued_title),
+			}
 		}
 		// Only a lookup of every artist finds several, and it holds a ticket; a lookup without
 		// one counts as the newest.
 		Found::Artists(artists) => {
-			let ticket = ticket.unwrap_or_else(artist_window::take_ticket);
+			let ticket = ticket.unwrap_or_else(|| artist_window::take_ticket(action));
 			artist_window::settle(ticket, Some(artists));
 		}
 	}));
 	if let Err(error) = queued {
-		fail(noun, title, &error.message);
+		fail(action, noun, title, &error.message);
 	}
 }
 
@@ -89,19 +120,22 @@ fn close_loading_window(ticket: Ticket) {
 /// Opens `opened` in its tab, or says why it can't. Main thread only.
 fn open(opened: &Opened, noun: &str, title: &str) {
 	if let Err(error) = open_in_tab(&opened.name, &opened.link) {
-		fail(noun, title, &error.message);
+		fail(Action::Open, noun, title, &error.message);
 	}
 }
 
-/// Says in the console and a popup that the `noun` of the track `title` can't be opened, and
-/// why.
-fn fail(noun: &str, title: &str, why: &dyn Display) {
-	report_failure(
-		&format!("can't open the {noun} of {title}"),
-		&format!("Can't open this {noun}"),
-		title,
-		why,
-	);
+/// Says in the console and a popup that the `noun` of the track `title` can't be opened, or its
+/// link copied, as `action` says, and why.
+fn fail(action: Action, noun: &str, title: &str, why: &dyn Display) {
+	match action {
+		Action::Open => report_failure(
+			&format!("can't open the {noun} of {title}"),
+			&format!("Can't open this {noun}"),
+			title,
+			why,
+		),
+		Action::Copy => report_copy_failure(noun, title, false, why),
+	}
 }
 
 #[cfg(test)]
@@ -114,11 +148,11 @@ mod tests {
 	use foxide2k_ui::host::{Dialog, destroy};
 	use foxide2k_ui::testing::pump_messages;
 
-	use super::open_related;
+	use super::{Action, open_related};
 	use crate::artist_window;
 	use crate::testing::{
 		ALBUM_ID, GETTY_TRACK, KEITH_ID, getty_artists, getty_track, installed_api,
-		installed_backend, installed_prompt, wait_until,
+		installed_backend, installed_clipboard, installed_prompt, wait_until,
 	};
 	use crate::window::brought_up;
 
@@ -137,7 +171,7 @@ mod tests {
 	fn an_album_opens_in_a_tab_named_after_it() {
 		let api = installed_api();
 		let fake = installed_backend();
-		open_related(getty_track(), Related::Album, GETTY_TRACK.to_owned(), None);
+		open_related(getty_track(), Related::Album, GETTY_TRACK.to_owned(), None, Action::Open);
 		run_main_thread_work(api);
 		assert_eq!(fake.related_calls(), [(getty_track(), Related::Album)]);
 		assert_eq!(api.location_requests(), [[format!("sptf://spotify:album:{ALBUM_ID}")]]);
@@ -153,7 +187,8 @@ mod tests {
 			getty_track(),
 			Related::Artist,
 			"In Christ Alone".to_owned(),
-			Some(artist_window::take_ticket()),
+			Some(artist_window::take_ticket(Action::Open)),
+			Action::Open,
 		);
 		run_main_thread_work(api);
 		assert_eq!(fake.related_calls(), [(getty_track(), Related::Artist)]);
@@ -173,9 +208,15 @@ mod tests {
 	/// Shows the artist window saying "Loading…" and starts looking up every artist of the
 	/// Getty track, as Open artist… does for a track that stores two artists.
 	fn look_up_artists_while_loading() -> Dialog {
-		let wait = artist_window::show_loading();
+		let wait = artist_window::show_loading(Action::Open);
 		let dialog = artist_window::WINDOW.current().unwrap();
-		open_related(getty_track(), Related::Artist, "In Christ Alone".to_owned(), Some(wait));
+		open_related(
+			getty_track(),
+			Related::Artist,
+			"In Christ Alone".to_owned(),
+			Some(wait),
+			Action::Open,
+		);
 		dialog
 	}
 
@@ -261,26 +302,26 @@ mod tests {
 	fn a_window_listing_artists_is_left_alone_by_other_results() {
 		let api = installed_api();
 		let fake = installed_backend();
-		let earlier = artist_window::show_loading();
+		let earlier = artist_window::show_loading(Action::Open);
 		let dialog = look_up_artists_while_loading();
 		run_main_thread_work(api);
 		pump_messages();
 		assert_eq!(dialog.list_texts(artist_window::LIST), ["Keith Getty", "Kristyn Getty"]);
 		let look_up = |ticket| {
 			let title = "In Christ Alone".to_owned();
-			open_related(getty_track(), Related::Artist, title, Some(ticket));
+			open_related(getty_track(), Related::Artist, title, Some(ticket), Action::Open);
 		};
 		fake.related_with(|_, _| Ok(keith_alone()));
 		look_up(earlier);
 		run_main_thread_work(api);
-		look_up(artist_window::take_ticket());
+		look_up(artist_window::take_ticket(Action::Open));
 		run_main_thread_work(api);
 		assert_eq!(api.location_requests(), [[format!("sptf://spotify:artist:{KEITH_ID}")]]);
 		fake.related_with(|_, _| Err(CoreError::Unavailable("gone".to_owned())));
 		look_up(earlier);
 		wait_until(|| !api.popups().is_empty());
 		run_main_thread_work(api);
-		look_up(artist_window::take_ticket());
+		look_up(artist_window::take_ticket(Action::Open));
 		wait_until(|| api.popups().len() == 2);
 		assert_eq!(artist_window::WINDOW.current(), Some(dialog));
 		assert_eq!(dialog.list_texts(artist_window::LIST), ["Keith Getty", "Kristyn Getty"]);
@@ -291,9 +332,15 @@ mod tests {
 	fn another_kind_of_lookup_leaves_the_loading_window_alone() {
 		let api = installed_api();
 		installed_backend();
-		artist_window::show_loading();
+		artist_window::show_loading(Action::Open);
 		let dialog = artist_window::WINDOW.current().unwrap();
-		open_related(getty_track(), Related::Album, "In Christ Alone".to_owned(), None);
+		open_related(
+			getty_track(),
+			Related::Album,
+			"In Christ Alone".to_owned(),
+			None,
+			Action::Open,
+		);
 		run_main_thread_work(api);
 		assert_eq!(api.location_requests(), [[format!("sptf://spotify:album:{ALBUM_ID}")]]);
 		assert_eq!(artist_window::WINDOW.current(), Some(dialog));
@@ -305,14 +352,15 @@ mod tests {
 	fn a_lookup_without_a_window_leaves_another_lookups_loading_window_alone() {
 		let api = installed_api();
 		let fake = installed_backend();
-		artist_window::show_loading();
+		artist_window::show_loading(Action::Open);
 		let dialog = artist_window::WINDOW.current().unwrap();
 		fake.related_with(|_, _| Ok(keith_alone()));
 		open_related(
 			getty_track(),
 			Related::Artist,
 			"In Christ Alone".to_owned(),
-			Some(artist_window::take_ticket()),
+			Some(artist_window::take_ticket(Action::Open)),
+			Action::Open,
 		);
 		run_main_thread_work(api);
 		assert_eq!(api.location_requests(), [[format!("sptf://spotify:artist:{KEITH_ID}")]]);
@@ -321,7 +369,8 @@ mod tests {
 			getty_track(),
 			Related::Artist,
 			"In Christ Alone".to_owned(),
-			Some(artist_window::take_ticket()),
+			Some(artist_window::take_ticket(Action::Open)),
+			Action::Open,
 		);
 		wait_until(|| !api.popups().is_empty());
 		assert_eq!(artist_window::WINDOW.current(), Some(dialog));
@@ -357,7 +406,13 @@ mod tests {
 		let fake = installed_backend();
 		let prompt = installed_prompt();
 		fake.require_login();
-		open_related(getty_track(), Related::Radio, "In Christ Alone".to_owned(), None);
+		open_related(
+			getty_track(),
+			Related::Radio,
+			"In Christ Alone".to_owned(),
+			None,
+			Action::Open,
+		);
 		wait_until(|| prompt.shown() == 1);
 		assert_eq!(fake.logins_started(), 1);
 		std::thread::sleep(std::time::Duration::from_millis(200));
@@ -370,7 +425,13 @@ mod tests {
 		let api = installed_api();
 		let fake = installed_backend();
 		fake.related_with(|_, _| Err(CoreError::Aborted));
-		open_related(getty_track(), Related::Album, "In Christ Alone".to_owned(), None);
+		open_related(
+			getty_track(),
+			Related::Album,
+			"In Christ Alone".to_owned(),
+			None,
+			Action::Open,
+		);
 		wait_until(|| fake.related_calls().len() == 1);
 		std::thread::sleep(std::time::Duration::from_millis(200));
 		assert_eq!(api.run_main_thread(), 0);
@@ -382,7 +443,13 @@ mod tests {
 		let api = installed_api();
 		installed_backend();
 		api.remove_services(playlist::MANAGER_IID);
-		open_related(getty_track(), Related::Album, "In Christ Alone".to_owned(), None);
+		open_related(
+			getty_track(),
+			Related::Album,
+			"In Christ Alone".to_owned(),
+			None,
+			Action::Open,
+		);
 		run_main_thread_work(api);
 		assert_eq!(
 			api.popups(),
@@ -398,11 +465,98 @@ mod tests {
 	}
 
 	#[test]
+	fn copying_an_album_puts_its_web_link_on_the_clipboard() {
+		let api = installed_api();
+		installed_backend();
+		let clipboard = installed_clipboard();
+		let title = "In Christ Alone".to_owned();
+		open_related(getty_track(), Related::Album, title, None, Action::Copy);
+		run_main_thread_work(api);
+		assert_eq!(clipboard.texts(), [format!("https://open.spotify.com/album/{ALBUM_ID}")]);
+		assert!(
+			api.console_lines()
+				.contains(&"foo_librespot: copied the album link of In Christ Alone".to_owned()),
+			"{:?}",
+			api.console_lines()
+		);
+		assert!(api.location_requests().is_empty());
+	}
+
+	#[test]
+	fn a_failed_copy_lookup_says_it_cant_copy() {
+		let api = installed_api();
+		let fake = installed_backend();
+		let clipboard = installed_clipboard();
+		fake.related_with(|_, _| Err(CoreError::Unavailable("gone".to_owned())));
+		let title = "In Christ Alone".to_owned();
+		open_related(getty_track(), Related::Album, title, None, Action::Copy);
+		wait_until(|| !api.popups().is_empty());
+		assert_eq!(
+			api.popups(),
+			[(
+				"Can't copy this album's link".to_owned(),
+				"In Christ Alone\n\ngone.".to_owned(),
+				PopupIcon::Error
+			)]
+		);
+		assert!(
+			api.console_lines().contains(
+				&"foo_librespot: can't copy the album link of In Christ Alone: gone".to_owned()
+			),
+			"{:?}",
+			api.console_lines()
+		);
+		assert!(clipboard.texts().is_empty());
+	}
+
+	#[test]
+	fn logged_out_copy_asks_for_a_login_and_copies_nothing() {
+		let api = installed_api();
+		let fake = installed_backend();
+		let prompt = installed_prompt();
+		let clipboard = installed_clipboard();
+		fake.require_login();
+		let title = "In Christ Alone".to_owned();
+		open_related(getty_track(), Related::Album, title, None, Action::Copy);
+		wait_until(|| prompt.shown() == 1);
+		assert_eq!(fake.logins_started(), 1);
+		std::thread::sleep(std::time::Duration::from_millis(200));
+		assert_eq!(api.run_main_thread(), 0);
+		assert!(clipboard.texts().is_empty());
+		assert!(api.popups().is_empty());
+	}
+
+	#[test]
+	fn one_artist_found_for_a_copy_copies_it() {
+		let api = installed_api();
+		let fake = installed_backend();
+		let clipboard = installed_clipboard();
+		fake.related_with(|_, _| Ok(keith_alone()));
+		let ticket = Some(artist_window::take_ticket(Action::Copy));
+		let title = "In Christ Alone".to_owned();
+		open_related(getty_track(), Related::Artist, title, ticket, Action::Copy);
+		run_main_thread_work(api);
+		assert_eq!(clipboard.texts(), [format!("https://open.spotify.com/artist/{KEITH_ID}")]);
+		assert!(
+			api.console_lines()
+				.contains(&"foo_librespot: copied the artist link of In Christ Alone".to_owned()),
+			"{:?}",
+			api.console_lines()
+		);
+	}
+
+	#[test]
 	fn without_main_thread_work_the_failure_is_still_told() {
 		let api = installed_api();
 		installed_backend();
 		api.remove_services(main_thread::MANAGER_IID);
-		open_related(getty_track(), Related::Album, "In Christ Alone".to_owned(), None);
+		open_related(
+			getty_track(),
+			Related::Album,
+			"In Christ Alone".to_owned(),
+			None,
+			Action::Open,
+		);
 		wait_until(|| !api.popups().is_empty());
 		assert_eq!(
 			api.popups(),

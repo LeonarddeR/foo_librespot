@@ -1,13 +1,13 @@
 //! The window "Open artist…" shows for a track with several artists: it lists them, as Spotify
 //! names them, and opens the one picked as a playlist tab named after it, as [`open_in_tab`]
-//! opens any link.
+//! opens any link. For a lookup that copies, it copies the web link of the one picked instead.
 //!
-//! What the window lists lives in a main-thread [`CHOICES`]: showing the window sets it, and the
-//! window's handler reads it when the window opens and on each refresh. A window that says
-//! "Loading…" waits for one lookup, the one [`show_loading`] gave its [`Ticket`]: [`settle`]
-//! fills the window with that lookup's artists, or closes it after any other result. Every
-//! lookup of every artist holds a ticket, with or without the window, and the newest one's list
-//! wins.
+//! What the window lists lives in a main-thread [`CHOICES`], and whether it opens or copies in
+//! [`MODE`]: showing the window sets them, and the window's handler reads them when the window
+//! opens and on each refresh. A window that says "Loading…" waits for one lookup, the one
+//! [`show_loading`] gave its [`Ticket`]: [`settle`] fills the window with that lookup's artists,
+//! or closes it after any other result. Every lookup of every artist holds a ticket, with or
+//! without the window, and the newest one's list wins.
 //!
 //! [`open_in_tab`]: crate::tabs::open_in_tab
 
@@ -15,10 +15,11 @@ use std::cell::{Cell, RefCell};
 
 use foo_librespot_core::related::Opened;
 use foxide2k_ui::host::{Dialog, DialogHandler, destroy};
-use foxide2k_ui::notify::IDCANCEL;
+use foxide2k_ui::notify::{IDCANCEL, IDOK};
 use foxide2k_ui::template::DialogTemplate;
 
 use crate::link_list::{self, Ids, LinkList, is_pick};
+use crate::related::Action;
 use crate::status_line::StatusLine;
 use crate::window::SingleWindow;
 
@@ -43,6 +44,9 @@ thread_local! {
 	/// The artists the window lists, in the track's order, or `None` while Spotify is asked for
 	/// them. Only foobar2000's main thread sets and reads it.
 	static CHOICES: RefCell<Option<Vec<Opened>>> = const { RefCell::new(None) };
+	/// Whether a pick opens or copies, as the lookup the window lists or waits for says. Only
+	/// foobar2000's main thread sets and reads it.
+	static MODE: Cell<Action> = const { Cell::new(Action::Open) };
 	/// The ticket of the lookup the window waits for while it says "Loading…"; `None` once it
 	/// lists artists or the user closed it. Only foobar2000's main thread sets and reads it.
 	static WAITING: Cell<Option<u64>> = const { Cell::new(None) };
@@ -60,13 +64,15 @@ pub struct Ticket {
 	number: u64,
 	/// Whether the window said "Loading…" for the lookup when it started.
 	loading: bool,
+	/// Whether the lookup opens or copies what it finds.
+	action: Action,
 }
 
 impl Ticket {
-	fn next(loading: bool) -> Self {
+	fn next(loading: bool, action: Action) -> Self {
 		let number = LAST_TICKET.get() + 1;
 		LAST_TICKET.set(number);
-		Self { number, loading }
+		Self { number, loading, action }
 	}
 
 	/// Whether the window said "Loading…" for the lookup when it started.
@@ -75,18 +81,20 @@ impl Ticket {
 	}
 }
 
-/// The ticket of a lookup of every artist that starts without the window. Main thread only.
-pub fn take_ticket() -> Ticket {
-	Ticket::next(false)
+/// The ticket of a lookup of every artist that starts without the window and does `action` with
+/// what it finds. Main thread only.
+pub fn take_ticket(action: Action) -> Ticket {
+	Ticket::next(false, action)
 }
 
 /// Shows the window saying "Loading…", opening it if it is closed, for the lookup of every
-/// artist that starts with the returned ticket. Main thread only.
-pub fn show_loading() -> Ticket {
-	let ticket = Ticket::next(true);
+/// artist that starts with the returned ticket and does `action` with what it finds. Main thread
+/// only.
+pub fn show_loading(action: Action) -> Ticket {
+	let ticket = Ticket::next(true, action);
 	WAITING.set(Some(ticket.number));
 	NEWEST.set(ticket.number);
-	show(None);
+	show(None, action);
 	ticket
 }
 
@@ -102,7 +110,7 @@ pub fn settle(ticket: Ticket, artists: Option<Vec<Opened>>) {
 		Some(artists) if waited_for || ticket.number > NEWEST.get() => {
 			WAITING.set(None);
 			NEWEST.set(ticket.number);
-			show(Some(artists));
+			show(Some(artists), ticket.action);
 		}
 		None if waited_for => {
 			WAITING.set(None);
@@ -114,11 +122,20 @@ pub fn settle(ticket: Ticket, artists: Option<Vec<Opened>>) {
 	}
 }
 
-/// Makes the window list `choices`, opening it if it is closed, and brings it up. Says in the
-/// console and a popup when it can't open.
-fn show(choices: Option<Vec<Opened>>) {
+/// Makes the window list `choices` for a pick that does `mode`, opening it if it is closed, and
+/// brings it up. Says in the console and a popup when it can't open.
+fn show(choices: Option<Vec<Opened>>, mode: Action) {
 	CHOICES.set(choices);
+	MODE.set(mode);
 	WINDOW.show_fresh("can't open the artist window", CANT_OPEN);
+}
+
+/// The window's title and the text of its OK button for a pick that does `mode`.
+const fn labels(mode: Action) -> (&'static str, &'static str) {
+	match mode {
+		Action::Open => (TITLE, "&Open"),
+		Action::Copy => ("Copy a Spotify artist's link", "&Copy"),
+	}
 }
 
 #[derive(Default)]
@@ -128,13 +145,16 @@ pub struct ArtistWindow {
 }
 
 impl ArtistWindow {
-	/// Shows [`CHOICES`] in the list, the first selected, and the status line; a new status is
-	/// announced.
+	/// Shows [`CHOICES`] in the list, the first selected, the status line, and the title and OK
+	/// button of [`MODE`]; a new status is announced.
 	fn render(&mut self, dialog: Dialog) {
 		let (artists, status) = match CHOICES.with_borrow(Clone::clone) {
 			Some(artists) => (artists, ""),
 			None => (Vec::new(), "Loading…"),
 		};
+		let (title, ok) = labels(MODE.get());
+		dialog.set_title(title);
+		dialog.set_text(IDOK, ok);
 		self.artists.fill(dialog, LIST, artists.into_iter().map(Into::into).collect(), false);
 		if let Some(line) = &mut self.status {
 			line.show(dialog, status.to_owned());
@@ -151,7 +171,10 @@ impl DialogHandler for ArtistWindow {
 
 	fn command(&mut self, dialog: &Dialog, id: u16, notification: u16) {
 		if is_pick(LIST, id, notification) {
-			self.artists.pick(*dialog, LIST, CANT_OPEN);
+			match MODE.get() {
+				Action::Open => self.artists.pick(*dialog, LIST, CANT_OPEN),
+				Action::Copy => self.artists.copy_pick(*dialog, LIST, "artist"),
+			}
 		} else if id == IDCANCEL {
 			WAITING.set(None);
 			destroy(*dialog);
@@ -177,13 +200,16 @@ mod tests {
 	use foxide2k_ui::testing::{hidden_window, pump_messages, send_close, send_command};
 
 	use super::{LABEL, LIST, STATUS, WINDOW, settle, show_loading, take_ticket, window_template};
-	use crate::testing::{GETTY_TRACK, KEITH_ID, KRISTYN_ID, getty_artists, installed_api};
+	use crate::related::Action;
+	use crate::testing::{
+		GETTY_TRACK, KEITH_ID, KRISTYN_ID, getty_artists, installed_api, installed_clipboard,
+	};
 	use crate::window::brought_up;
 
 	/// Settles the window as a lookup that just started without the window and found the Getty
 	/// artists.
 	fn list_getty_artists() {
-		settle(take_ticket(), Some(getty_artists()));
+		settle(take_ticket(Action::Open), Some(getty_artists()));
 	}
 
 	/// The artists of another track: Stuart Townend and Keith Getty.
@@ -222,7 +248,7 @@ mod tests {
 	#[test]
 	fn loading_says_so_until_the_artists_arrive() {
 		installed_api();
-		let wait = show_loading();
+		let wait = show_loading(Action::Open);
 		let dialog = WINDOW.current().unwrap();
 		assert_eq!(dialog.text(STATUS), "Loading…");
 		assert_eq!(dialog.list_count(LIST), 0);
@@ -240,7 +266,7 @@ mod tests {
 	#[test]
 	fn open_while_loading_does_nothing() {
 		let api = installed_api();
-		show_loading();
+		show_loading(Action::Open);
 		let dialog = WINDOW.current().unwrap();
 		send_command(&dialog, IDOK, BN_CLICKED);
 		assert!(dialog.is_alive());
@@ -254,7 +280,7 @@ mod tests {
 		list_getty_artists();
 		let dialog = WINDOW.current().unwrap();
 		dialog.list_select(LIST, 1);
-		settle(take_ticket(), Some(townend_and_keith()));
+		settle(take_ticket(Action::Open), Some(townend_and_keith()));
 		pump_messages();
 		assert_eq!(WINDOW.current(), Some(dialog));
 		assert_eq!(dialog.list_texts(LIST), ["Stuart Townend", "Keith Getty"]);
@@ -275,6 +301,55 @@ mod tests {
 		assert_eq!(api.location_requests(), [[format!("sptf://spotify:artist:{KRISTYN_ID}")]]);
 		api.finish_locations(0, &[GETTY_TRACK]).unwrap();
 		assert_eq!(api.tabs().last().unwrap().name, "Kristyn Getty");
+	}
+
+	#[test]
+	fn copy_mode_titles_the_window_and_its_button() {
+		installed_api();
+		show_loading(Action::Copy);
+		let loading = WINDOW.current().unwrap();
+		assert_eq!(loading.title(), "Copy a Spotify artist's link");
+		destroy(loading);
+		settle(take_ticket(Action::Copy), Some(getty_artists()));
+		let dialog = WINDOW.current().unwrap();
+		assert_eq!(dialog.title(), "Copy a Spotify artist's link");
+		assert_eq!(dialog.text(IDOK), "&Copy");
+		destroy(dialog);
+	}
+
+	#[test]
+	fn picking_an_artist_in_copy_mode_copies_its_link_and_closes() {
+		let api = installed_api();
+		let clipboard = installed_clipboard();
+		settle(take_ticket(Action::Copy), Some(getty_artists()));
+		let dialog = WINDOW.current().unwrap();
+		dialog.list_select(LIST, 1);
+		send_command(&dialog, IDOK, BN_CLICKED);
+		assert_eq!(clipboard.texts(), [format!("https://open.spotify.com/artist/{KRISTYN_ID}")]);
+		assert!(
+			api.console_lines()
+				.contains(&"foo_librespot: copied the artist link of Kristyn Getty".to_owned()),
+			"{:?}",
+			api.console_lines()
+		);
+		assert!(api.location_requests().is_empty());
+		assert!(!dialog.is_alive());
+	}
+
+	#[test]
+	fn the_newest_lookup_sets_the_mode() {
+		installed_api();
+		list_getty_artists();
+		let dialog = WINDOW.current().unwrap();
+		settle(take_ticket(Action::Copy), Some(getty_artists()));
+		pump_messages();
+		assert_eq!(dialog.title(), "Copy a Spotify artist's link");
+		assert_eq!(dialog.text(IDOK), "&Copy");
+		settle(take_ticket(Action::Open), Some(getty_artists()));
+		pump_messages();
+		assert_eq!(dialog.title(), "Open a Spotify artist");
+		assert_eq!(dialog.text(IDOK), "&Open");
+		destroy(dialog);
 	}
 
 	#[test]
@@ -320,7 +395,7 @@ mod tests {
 		send_command(&dialog, IDCANCEL, BN_CLICKED);
 		assert!(!dialog.is_alive());
 		assert!(WINDOW.current().is_none());
-		show_loading();
+		show_loading(Action::Open);
 		let again = WINDOW.current().unwrap();
 		send_close(&again);
 		pump_messages();
@@ -331,7 +406,7 @@ mod tests {
 	#[test]
 	fn closing_while_loading_keeps_that_lookups_artists_from_opening_it() {
 		installed_api();
-		let wait = show_loading();
+		let wait = show_loading(Action::Open);
 		send_command(&WINDOW.current().unwrap(), IDCANCEL, BN_CLICKED);
 		settle(wait, Some(getty_artists()));
 		assert!(WINDOW.current().is_none());
@@ -359,9 +434,9 @@ mod tests {
 	#[test]
 	fn loading_again_after_closing_waits_for_the_new_lookup() {
 		installed_api();
-		let closed = show_loading();
+		let closed = show_loading(Action::Open);
 		send_command(&WINDOW.current().unwrap(), IDCANCEL, BN_CLICKED);
-		let wait = show_loading();
+		let wait = show_loading(Action::Open);
 		let dialog = WINDOW.current().unwrap();
 		settle(closed, Some(getty_artists()));
 		assert_eq!(dialog.list_count(LIST), 0);
@@ -376,9 +451,9 @@ mod tests {
 	#[test]
 	fn a_later_loading_takes_the_window_over_from_the_earlier_lookup() {
 		installed_api();
-		let earlier = show_loading();
+		let earlier = show_loading(Action::Open);
 		let dialog = WINDOW.current().unwrap();
-		let later = show_loading();
+		let later = show_loading(Action::Open);
 		settle(earlier, None);
 		settle(earlier, Some(getty_artists()));
 		pump_messages();
@@ -391,7 +466,7 @@ mod tests {
 	#[test]
 	fn another_result_closes_only_the_loading_window_it_waits_for() {
 		installed_api();
-		let wait = show_loading();
+		let wait = show_loading(Action::Open);
 		let loading = WINDOW.current().unwrap();
 		settle(wait, None);
 		assert!(!loading.is_alive());
@@ -408,9 +483,9 @@ mod tests {
 	#[test]
 	fn a_result_without_a_wait_leaves_a_loading_window_alone() {
 		installed_api();
-		let wait = show_loading();
+		let wait = show_loading(Action::Open);
 		let dialog = WINDOW.current().unwrap();
-		settle(take_ticket(), None);
+		settle(take_ticket(Action::Open), None);
 		assert_eq!(WINDOW.current(), Some(dialog));
 		assert_eq!(dialog.text(STATUS), "Loading…");
 		settle(wait, Some(getty_artists()));
@@ -422,8 +497,8 @@ mod tests {
 	#[test]
 	fn an_older_lookups_list_leaves_a_newer_lookups_loading_window_waiting() {
 		installed_api();
-		let older = take_ticket();
-		let wait = show_loading();
+		let older = take_ticket(Action::Open);
+		let wait = show_loading(Action::Open);
 		let dialog = WINDOW.current().unwrap();
 		settle(older, Some(townend_and_keith()));
 		pump_messages();
@@ -439,8 +514,8 @@ mod tests {
 	#[test]
 	fn an_older_lookups_list_doesnt_replace_a_newer_lookups_list() {
 		installed_api();
-		let older = take_ticket();
-		settle(take_ticket(), Some(getty_artists()));
+		let older = take_ticket(Action::Open);
+		settle(take_ticket(Action::Open), Some(getty_artists()));
 		let dialog = WINDOW.current().unwrap();
 		settle(older, Some(townend_and_keith()));
 		pump_messages();
@@ -452,9 +527,9 @@ mod tests {
 	#[test]
 	fn a_newer_lookups_list_takes_the_window_over_from_a_loading_lookup() {
 		installed_api();
-		let wait = show_loading();
+		let wait = show_loading(Action::Open);
 		let dialog = WINDOW.current().unwrap();
-		settle(take_ticket(), Some(townend_and_keith()));
+		settle(take_ticket(Action::Open), Some(townend_and_keith()));
 		settle(wait, Some(getty_artists()));
 		settle(wait, None);
 		pump_messages();
@@ -466,7 +541,7 @@ mod tests {
 	#[test]
 	fn a_result_for_a_closed_loading_window_changes_nothing() {
 		installed_api();
-		let wait = show_loading();
+		let wait = show_loading(Action::Open);
 		send_command(&WINDOW.current().unwrap(), IDCANCEL, BN_CLICKED);
 		settle(wait, None);
 		list_getty_artists();
