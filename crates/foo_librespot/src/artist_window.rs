@@ -143,19 +143,26 @@ const fn labels(mode: Action) -> (&'static str, &'static str) {
 pub struct ArtistWindow {
 	artists: LinkList,
 	status: Option<StatusLine>,
+	/// Whether a pick opens or copies, as the title and OK button show; `None` before the first
+	/// render.
+	mode: Option<Action>,
 }
 
 impl ArtistWindow {
-	/// Shows [`CHOICES`] in the list, the first selected, the status line, and the title and OK
-	/// button of [`MODE`]; a new status is announced.
+	/// Shows [`CHOICES`] in the list, the first selected, and the status line; a new status is
+	/// announced. Sets the title and OK button of [`MODE`] when it isn't the mode shown.
 	fn render(&mut self, dialog: Dialog) {
 		let (artists, status) = match CHOICES.with_borrow(Clone::clone) {
 			Some(artists) => (artists, ""),
 			None => (Vec::new(), "Loading…"),
 		};
-		let (title, ok) = labels(MODE.get());
-		dialog.set_title(title);
-		dialog.set_text(IDOK, ok);
+		let mode = MODE.get();
+		if self.mode != Some(mode) {
+			let (title, ok) = labels(mode);
+			dialog.set_title(title);
+			dialog.set_text(IDOK, ok);
+			self.mode = Some(mode);
+		}
 		self.artists.fill(dialog, LIST, artists.into_iter().map(Into::into).collect(), false);
 		if let Some(line) = &mut self.status {
 			line.show(dialog, status.to_owned());
@@ -172,9 +179,10 @@ impl DialogHandler for ArtistWindow {
 
 	fn command(&mut self, dialog: &Dialog, id: u16, notification: u16) {
 		if is_pick(LIST, id, notification) {
-			match MODE.get() {
-				Action::Open => self.artists.pick(*dialog, LIST, CANT_OPEN),
-				Action::Copy => self.artists.copy_pick(*dialog, LIST, "artist"),
+			match self.mode {
+				Some(Action::Open) => self.artists.pick(*dialog, LIST, CANT_OPEN),
+				Some(Action::Copy) => self.artists.copy_pick(*dialog, LIST, "artist"),
+				None => {}
 			}
 		} else if id == IDCANCEL {
 			WAITING.set(None);
@@ -350,6 +358,35 @@ mod tests {
 		pump_messages();
 		assert_eq!(dialog.title(), "Open a Spotify artist");
 		assert_eq!(dialog.text(IDOK), "&Open");
+		destroy(dialog);
+	}
+
+	#[test]
+	fn a_pick_follows_the_mode_on_screen() {
+		let api = installed_api();
+		let clipboard = installed_clipboard();
+		list_getty_artists();
+		let dialog = WINDOW.current().unwrap();
+		pump_messages();
+		settle(take_ticket(Action::Copy), Some(townend_and_keith()));
+		assert_eq!(dialog.text(IDOK), "&Open");
+		send_command(&dialog, IDOK, BN_CLICKED);
+		assert_eq!(api.location_requests(), [[format!("sptf://spotify:artist:{KEITH_ID}")]]);
+		assert!(clipboard.texts().is_empty());
+	}
+
+	#[test]
+	fn a_refresh_in_the_same_mode_leaves_the_title_and_button_alone() {
+		installed_api();
+		list_getty_artists();
+		let dialog = WINDOW.current().unwrap();
+		dialog.set_title("Title");
+		dialog.set_text(IDOK, "Button");
+		settle(take_ticket(Action::Open), Some(townend_and_keith()));
+		pump_messages();
+		assert_eq!(dialog.list_texts(LIST), ["Stuart Townend", "Keith Getty"]);
+		assert_eq!(dialog.title(), "Title");
+		assert_eq!(dialog.text(IDOK), "Button");
 		destroy(dialog);
 	}
 
