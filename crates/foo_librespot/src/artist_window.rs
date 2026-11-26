@@ -45,8 +45,8 @@ thread_local! {
 	/// The artists the window lists, in the track's order, or `None` while Spotify is asked for
 	/// them. Only foobar2000's main thread sets and reads it.
 	static CHOICES: RefCell<Option<Vec<Opened>>> = const { RefCell::new(None) };
-	/// Whether a pick opens or copies, as the lookup the window lists or waits for says. Only
-	/// foobar2000's main thread sets and reads it.
+	/// Whether the lookup the window lists or waits for opens or copies; the window shows it on
+	/// its next render. Only foobar2000's main thread sets and reads it.
 	static MODE: Cell<Action> = const { Cell::new(Action::Open) };
 	/// The ticket of the lookup the window waits for while it says "Loading…"; `None` once it
 	/// lists artists or the user closed it. Only foobar2000's main thread sets and reads it.

@@ -161,14 +161,13 @@ const fn noun_of(kind: Kind) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-	use foo_librespot_core::SpotifyId;
 	use foo_librespot_core::link::LinkKind;
 	use foo_librespot_core::related::{Found, Opened, Related};
 	use foxide2k::abi::contextmenu::ENABLED_DEFAULT_ON;
 	use foxide2k::contextmenu::ContextMenuGroup;
 	use foxide2k::guid::Guid;
 	use foxide2k::popup::PopupIcon;
-	use foxide2k::testing::{FakeFields, FakeHandleList};
+	use foxide2k::testing::FakeHandleList;
 	use foxide2k_ui::host::destroy;
 	use foxide2k_ui::notify::IDOK;
 	use foxide2k_ui::testing::pump_messages;
@@ -178,13 +177,10 @@ mod tests {
 	use crate::spotify_menu::SpotifyGroup;
 	use crate::testing::{
 		ALBUM_ID, BOTH_GETTYS, EPISODE, EPISODE_ID, GETTY_TRACK, GREYED, LOCAL, NO_FIELDS,
-		OTHER_TRACK, TRACK_ID, choose, command, entry, episode, getty_track, installed_api,
-		installed_api_and_backend, installed_clipboard, other_track, press, select, wait_until,
+		OTHER_TRACK, PSALMS, TRACK_ID, choose, command, entry, episode, getty_track, installed_api,
+		installed_api_and_backend, installed_clipboard, other_track, press, select, sing_podcast,
+		wait_until,
 	};
-
-	/// What foobar2000 stores for the episode "Singing the Psalms".
-	const PSALMS: FakeFields<'static> =
-		&[("ARTIST", &["Sing! Podcast"]), ("TITLE", &["Singing the Psalms"])];
 
 	/// The copy entries the Spotify submenu shows for `data`, in menu order, with their flags.
 	fn shown(data: &FakeHandleList) -> Vec<(String, u32)> {
@@ -198,11 +194,6 @@ mod tests {
 		.into_iter()
 		.flatten()
 		.collect()
-	}
-
-	/// The Sing! Podcast show.
-	fn sing_podcast() -> SpotifyId {
-		SpotifyId::from_raw(&[0x5a; 16]).unwrap()
 	}
 
 	#[test]

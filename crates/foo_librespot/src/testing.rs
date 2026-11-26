@@ -88,6 +88,14 @@ pub const BOTH_GETTYS: FakeFields<'static> =
 pub const ONE_ARTIST: FakeFields<'static> =
 	&[("ARTIST", &["Keith & Kristyn Getty"]), ("TITLE", &["In Christ Alone"])];
 pub const NO_FIELDS: FakeFields<'static> = &[];
+/// What foobar2000 stores for the episode "Singing the Psalms".
+pub const PSALMS: FakeFields<'static> =
+	&[("ARTIST", &["Sing! Podcast"]), ("TITLE", &["Singing the Psalms"])];
+
+/// The Sing! Podcast show.
+pub fn sing_podcast() -> SpotifyId {
+	SpotifyId::from_raw(&[0x5a; 16]).unwrap()
+}
 
 /// The flags of a greyed-out right-click entry.
 pub const GREYED: u32 = FLAG_DISABLED | FLAG_GRAYED;

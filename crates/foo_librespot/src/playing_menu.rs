@@ -252,7 +252,6 @@ fn shown(playing: Option<&SpotifyItem>, kind: Kind) -> Shown {
 
 #[cfg(test)]
 mod tests {
-	use foo_librespot_core::SpotifyId;
 	use foo_librespot_core::link::LinkKind;
 	use foo_librespot_core::related::{Found, Opened, Related};
 	use foxide2k::abi::mainmenu::{COMMANDS_V2_IID, FLAG_DISABLED, SORT_PRIORITY_BASE};
@@ -261,7 +260,7 @@ mod tests {
 		MainMenuCommand, MainMenuPopup, mainmenu_command_service, mainmenu_popup_service,
 	};
 	use foxide2k::popup::PopupIcon;
-	use foxide2k::testing::{FakeFields, MainMenuHandle};
+	use foxide2k::testing::MainMenuHandle;
 	use foxide2k_ui::host::destroy;
 	use foxide2k_ui::testing::pump_messages;
 
@@ -275,19 +274,10 @@ mod tests {
 	use crate::playlist_window;
 	use crate::testing::{
 		ALBUM_ID, BOTH_GETTYS, EPISODE, EPISODE_ID, GETTY_TRACK, KEITH_ID, LOCAL, NO_FIELDS,
-		ONE_ARTIST, TRACK_ID, entry, episode, getty_artists, getty_track, installed_api,
-		installed_api_and_backend, installed_clipboard, library_holding, wait_until,
+		ONE_ARTIST, PSALMS, TRACK_ID, entry, episode, getty_artists, getty_track, installed_api,
+		installed_api_and_backend, installed_clipboard, library_holding, sing_podcast, wait_until,
 	};
 	use crate::window::brought_up;
-
-	/// What foobar2000 stores for the episode "Singing the Psalms".
-	const PSALMS: FakeFields<'static> =
-		&[("ARTIST", &["Sing! Podcast"]), ("TITLE", &["Singing the Psalms"])];
-
-	/// The Sing! Podcast show.
-	fn sing_podcast() -> SpotifyId {
-		SpotifyId::from_raw(&[0x5a; 16]).unwrap()
-	}
 
 	fn command<T: MainMenuCommand>() -> MainMenuHandle {
 		MainMenuHandle::new(mainmenu_command_service::<T>())
