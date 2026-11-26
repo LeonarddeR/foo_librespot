@@ -25,6 +25,9 @@ pub enum LinkKind {
 /// How foo_librespot stores a Liked Songs link: the URI Spotify's apps use for Liked Songs.
 pub const LIKED_SONGS_URI: &str = "spotify:collection:tracks";
 
+/// The origin of Spotify's web player links.
+const WEB_ORIGIN: &str = "https://open.spotify.com";
+
 /// A parsed Spotify link.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Link {
@@ -45,7 +48,21 @@ impl Link {
 			Self::LikedSongs { account: Some(account) } => {
 				format!("spotify:user:{account}:collection")
 			}
-			Self::Search(words) => format!("spotify:search:{}", encode_search(words)),
+			Self::Search(words) => format!("spotify:search:{}", encode_search(words, "+")),
+		}
+	}
+
+	/// The link as an `open.spotify.com` web address.
+	pub fn web_url(&self) -> String {
+		match self {
+			Self::Id { kind, id } => {
+				format!("{WEB_ORIGIN}/{}/{}", id_uri(*kind, *id).item_type(), id.to_base62())
+			}
+			Self::LikedSongs { account: None } => format!("{WEB_ORIGIN}/collection/tracks"),
+			Self::LikedSongs { account: Some(account) } => {
+				format!("{WEB_ORIGIN}/user/{account}/collection/tracks")
+			}
+			Self::Search(words) => format!("{WEB_ORIGIN}/search/{}", encode_search(words, "%20")),
 		}
 	}
 
@@ -91,6 +108,15 @@ impl ItemId {
 			Self::Track(id) => SpotifyUri::Track { id },
 			Self::Episode(id) => SpotifyUri::Episode { id },
 		}
+	}
+
+	/// The item's `open.spotify.com` web address.
+	pub fn web_url(self) -> String {
+		let kind = match self {
+			Self::Track(_) => LinkKind::Track,
+			Self::Episode(_) => LinkKind::Episode,
+		};
+		Link::Id { kind, id: self.id() }.web_url()
 	}
 }
 
@@ -264,13 +290,13 @@ pub(crate) fn decode_search(text: &str, plus_is_space: bool) -> String {
 	String::from_utf8_lossy(&decoded).split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Search words as a `spotify:` URI carries them: `+` for a space, `%XX` for anything but
-/// letters, digits and `-_.~`.
-fn encode_search(words: &str) -> String {
+/// Search words as a link carries them: `space` for a space, `%XX` for anything but letters,
+/// digits and `-_.~`.
+fn encode_search(words: &str, space: &str) -> String {
 	let mut encoded = String::with_capacity(words.len());
 	for byte in words.bytes() {
 		match byte {
-			b' ' => encoded.push('+'),
+			b' ' => encoded.push_str(space),
 			b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
 				encoded.push(char::from(byte));
 			}
@@ -569,5 +595,37 @@ mod tests {
 			Link::Search("in christ alone".to_owned()).uri(),
 			"spotify:search:in+christ+alone"
 		);
+	}
+
+	#[test]
+	fn web_urls_name_the_kind_and_id() {
+		let web = |kind: &str, base62: &str| format!("https://open.spotify.com/{kind}/{base62}");
+		assert_eq!(link(LinkKind::Album, ALBUM).web_url(), web("album", ALBUM));
+		assert_eq!(link(LinkKind::Track, TRACK).web_url(), web("track", TRACK));
+		assert_eq!(link(LinkKind::Playlist, PLAYLIST).web_url(), web("playlist", PLAYLIST));
+		assert_eq!(link(LinkKind::Episode, EPISODE).web_url(), web("episode", EPISODE));
+		assert_eq!(link(LinkKind::Show, SHOW).web_url(), web("show", SHOW));
+		assert_eq!(link(LinkKind::Artist, TRACK).web_url(), web("artist", TRACK));
+		assert_eq!(ItemId::Track(id(TRACK)).web_url(), web("track", TRACK));
+		assert_eq!(ItemId::Episode(id(EPISODE)).web_url(), web("episode", EPISODE));
+	}
+
+	#[test]
+	fn web_urls_parse_back_to_the_same_link() {
+		for link in [
+			link(LinkKind::Track, TRACK),
+			link(LinkKind::Album, ALBUM),
+			link(LinkKind::Playlist, PLAYLIST),
+			link(LinkKind::Episode, EPISODE),
+			link(LinkKind::Show, SHOW),
+			link(LinkKind::Artist, TRACK),
+			Link::LikedSongs { account: None },
+			Link::LikedSongs { account: Some("someone".to_owned()) },
+			Link::Search("in christ alone".to_owned()),
+			Link::Search("Händel & 100%".to_owned()),
+		] {
+			let url = link.web_url();
+			assert_eq!(parse_link(&url), Ok(link), "{url}");
+		}
 	}
 }
