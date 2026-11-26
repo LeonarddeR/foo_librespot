@@ -29,7 +29,6 @@ pub enum Action {
 	/// It opens in a playlist tab.
 	Open,
 	/// Its web link is copied to the clipboard.
-	#[cfg_attr(not(test), expect(dead_code, reason = "no caller yet"))]
 	Copy,
 }
 

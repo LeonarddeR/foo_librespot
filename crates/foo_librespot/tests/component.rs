@@ -79,11 +79,11 @@ fn component_registers_all_services() {
 		(MAINMENU_GROUP, "mainmenu_group", 3),
 		(MAINMENU_COMMANDS, "mainmenu_commands", 7),
 		(CONTEXTMENU_GROUP, "contextmenu_group", 1),
-		(CONTEXTMENU_ITEM, "contextmenu_item", 5),
+		(CONTEXTMENU_ITEM, "contextmenu_item", 10),
 	] {
 		assert_eq!(factories.iter().filter(|guid| **guid == iid).count(), count, "{name}");
 	}
-	assert_eq!(factories.len(), 25);
+	assert_eq!(factories.len(), 30);
 }
 
 #[test]

@@ -57,6 +57,9 @@ mod tests {
 	use foxide2k_ui::testing::send_command;
 
 	use super::AddToPlaylist;
+	use crate::copy_menu::{
+		CopyAlbumLink, CopyArtistLink, CopyEpisodeLink, CopyShowLink, CopyTrackLink,
+	};
 	use crate::playlist_window::{LIST, WINDOW};
 	use crate::spotify_menu::{OpenAlbum, OpenArtist, OpenShow, SpotifyGroup, TrackRadio};
 	use crate::testing::{
@@ -98,13 +101,18 @@ mod tests {
 		);
 		assert_eq!(add.parent(), SpotifyGroup::GUID);
 		assert_eq!(add.sort_priority(), 10.0);
-		for open in [
+		for other in [
 			OpenAlbum::SORT_PRIORITY,
 			OpenArtist::SORT_PRIORITY,
 			TrackRadio::SORT_PRIORITY,
 			OpenShow::SORT_PRIORITY,
+			CopyTrackLink::SORT_PRIORITY,
+			CopyAlbumLink::SORT_PRIORITY,
+			CopyArtistLink::SORT_PRIORITY,
+			CopyEpisodeLink::SORT_PRIORITY,
+			CopyShowLink::SORT_PRIORITY,
 		] {
-			assert!(open < add.sort_priority());
+			assert!(other < add.sort_priority());
 		}
 	}
 

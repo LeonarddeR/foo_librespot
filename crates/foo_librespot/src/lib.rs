@@ -7,6 +7,7 @@ mod art;
 mod artist_window;
 mod backend;
 mod clipboard;
+mod copy_menu;
 mod errors;
 mod fields;
 mod first_use;
@@ -98,6 +99,11 @@ foxide2k::component! {
 		context_menu_command_factory::<spotify_menu::OpenArtist>(),
 		context_menu_command_factory::<spotify_menu::TrackRadio>(),
 		context_menu_command_factory::<spotify_menu::OpenShow>(),
+		context_menu_command_factory::<copy_menu::CopyTrackLink>(),
+		context_menu_command_factory::<copy_menu::CopyAlbumLink>(),
+		context_menu_command_factory::<copy_menu::CopyArtistLink>(),
+		context_menu_command_factory::<copy_menu::CopyEpisodeLink>(),
+		context_menu_command_factory::<copy_menu::CopyShowLink>(),
 		context_menu_command_factory::<playlist_menu::AddToPlaylist>(),
 	],
 }

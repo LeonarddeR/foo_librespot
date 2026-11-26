@@ -127,7 +127,7 @@ pub enum Kind {
 }
 
 impl Kind {
-	const fn of(item: ItemId) -> Self {
+	pub const fn of(item: ItemId) -> Self {
 		match item {
 			ItemId::Track(_) => Self::Track,
 			ItemId::Episode(_) => Self::Episode,
@@ -158,6 +158,16 @@ impl Source {
 		match (self, kind) {
 			(Self::Selection, Kind::Track) => "Select one Spotify track first.",
 			(Self::Selection, Kind::Episode) => "Select one Spotify episode first.",
+			(Self::Playing, Kind::Track) => "Play a Spotify track first.",
+			(Self::Playing, Kind::Episode) => "Play a Spotify episode first.",
+		}
+	}
+
+	/// What a command that takes any number of Spotify items of `kind` says when this holds none.
+	pub const fn wants_a(self, kind: Kind) -> &'static str {
+		match (self, kind) {
+			(Self::Selection, Kind::Track) => "Select a Spotify track first.",
+			(Self::Selection, Kind::Episode) => "Select a Spotify episode first.",
 			(Self::Playing, Kind::Track) => "Play a Spotify track first.",
 			(Self::Playing, Kind::Episode) => "Play a Spotify episode first.",
 		}
