@@ -746,7 +746,8 @@ pub mod Windows {
 				u32,
 				*mut *mut u8,
 				*mut u32,
-			) -> windows_core::HRESULT,
+			)
+				-> windows_core::HRESULT,
 			pub DecomposeHwndIdentityString: unsafe extern "system" fn(
 				*mut core::ffi::c_void,
 				*const u8,
@@ -754,7 +755,8 @@ pub mod Windows {
 				*mut HWND,
 				*mut u32,
 				*mut u32,
-			) -> windows_core::HRESULT,
+			)
+				-> windows_core::HRESULT,
 			pub SetHmenuProp: unsafe extern "system" fn(
 				*mut core::ffi::c_void,
 				HMENU,
@@ -791,7 +793,8 @@ pub mod Windows {
 				u32,
 				*mut *mut u8,
 				*mut u32,
-			) -> windows_core::HRESULT,
+			)
+				-> windows_core::HRESULT,
 			pub DecomposeHmenuIdentityString: unsafe extern "system" fn(
 				*mut core::ffi::c_void,
 				*const u8,

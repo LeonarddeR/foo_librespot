@@ -86,7 +86,8 @@ impl Tone {
 	pub fn seek(&mut self, seconds: f64) {
 		let frame = (seconds * f64::from(SAMPLE_RATE)).round();
 		#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-		let frame = if frame.is_nan() || frame <= 0.0 { 0 } else { (frame as usize).min(TOTAL_FRAMES) };
+		let frame =
+			if frame.is_nan() || frame <= 0.0 { 0 } else { (frame as usize).min(TOTAL_FRAMES) };
 		self.next_frame = frame;
 	}
 }

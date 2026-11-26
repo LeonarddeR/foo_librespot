@@ -130,7 +130,8 @@ pub(crate) fn destructor_address() -> usize {
 
 pub(crate) fn copy_function_address() -> usize {
 	copy_exception
-		as unsafe extern "C" fn(*mut StdException, *const StdException) -> *mut StdException as usize
+		as unsafe extern "C" fn(*mut StdException, *const StdException) -> *mut StdException
+		as usize
 }
 
 /// Throws a foobar2000 C++ exception of class `kind` with `message` as its `what()`.

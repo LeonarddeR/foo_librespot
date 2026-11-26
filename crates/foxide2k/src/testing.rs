@@ -990,8 +990,7 @@ impl LoaderEntry {
 		self.meta
 			.iter()
 			.find(|(field, _)| field.eq_ignore_ascii_case(name))
-			.map(|(_, values)| values.clone())
-			.unwrap_or_default()
+			.map_or_default(|(_, values)| values.clone())
 	}
 
 	/// The technical info field `name`.

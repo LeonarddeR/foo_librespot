@@ -62,15 +62,9 @@ impl FileInfoImpl {
 
 	/// All values of the metadata field `name`.
 	pub fn meta(&self, name: &str) -> Vec<String> {
-		self.meta_index(name.as_bytes())
-			.map(|index| {
-				self.meta[index]
-					.1
-					.iter()
-					.map(|value| value.to_string_lossy().into_owned())
-					.collect()
-			})
-			.unwrap_or_default()
+		self.meta_index(name.as_bytes()).map_or_default(|index| {
+			self.meta[index].1.iter().map(|value| value.to_string_lossy().into_owned()).collect()
+		})
 	}
 
 	/// The technical info field `name`.

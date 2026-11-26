@@ -858,7 +858,7 @@ impl LibrespotMetadata {
 					})
 					.err();
 				info.replay_gain = values.audio_files.as_deref().and_then(parse_audio_files);
-				info.genres = values.descriptors.as_deref().map(parse_genres).unwrap_or_default();
+				info.genres = values.descriptors.as_deref().map_or_default(parse_genres);
 				Ok((info, Some(track.album.id.to_uri())))
 			}
 			ItemId::Episode(_) => {
@@ -1060,7 +1060,7 @@ impl MetadataSource for LibrespotMetadata {
 	async fn search(&self, words: &str) -> Result<Vec<SpotifyUri>, CoreError> {
 		let uri = Link::Search(words.to_owned()).uri();
 		let context = retry_rate_limited(|| self.session.spclient().get_context(&uri)).await?;
-		Ok(context.pages.first().map(|page| Page::of(page).uris()).unwrap_or_default())
+		Ok(context.pages.first().map_or_default(|page| Page::of(page).uris()))
 	}
 
 	async fn discography(&self, id: SpotifyId) -> Result<(String, Vec<Vec<SpotifyId>>), CoreError> {

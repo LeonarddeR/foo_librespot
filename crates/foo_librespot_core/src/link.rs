@@ -563,7 +563,7 @@ mod tests {
 	fn search_words_round_trip_through_their_uri() {
 		for words in ["in christ alone", "Jesu, meine Freude", "c++ & ümlaut", "100% Getty"] {
 			let link = Link::Search(words.to_owned());
-			assert_eq!(parse_link(&link.uri()), Ok(link.clone()), "{words}");
+			assert_eq!(parse_link(&link.uri()), Ok(link), "{words}");
 		}
 		assert_eq!(
 			Link::Search("in christ alone".to_owned()).uri(),

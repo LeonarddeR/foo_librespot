@@ -1362,20 +1362,16 @@ pub(crate) fn rootlist_playlists(message: &SelectedListContent) -> Vec<LibraryPl
 
 /// The revision and rows of a playlist answer.
 pub(crate) fn playlist_contents(message: &SelectedListContent) -> PlaylistContents {
-	let rows = message
-		.contents
-		.as_ref()
-		.map(|contents| {
-			contents
-				.items
-				.iter()
-				.map(|item| PlaylistRow {
-					uri: item.uri().to_owned(),
-					item_id: item.attributes.item_id().to_vec(),
-				})
-				.collect()
-		})
-		.unwrap_or_default();
+	let rows = message.contents.as_ref().map_or_default(|contents| {
+		contents
+			.items
+			.iter()
+			.map(|item| PlaylistRow {
+				uri: item.uri().to_owned(),
+				item_id: item.attributes.item_id().to_vec(),
+			})
+			.collect()
+	});
 	PlaylistContents {
 		revision: message.revision().to_vec(),
 		rows,

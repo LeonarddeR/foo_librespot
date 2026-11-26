@@ -194,7 +194,7 @@ unsafe fn inspect(record: &EXCEPTION_RECORD) -> Option<Caught> {
 		if classes.iter().any(|(name, _)| name == RUST_PANIC) {
 			return None;
 		}
-		let type_name = classes.first().map(|(name, _)| name.clone()).unwrap_or_default();
+		let type_name = classes.first().map_or_default(|(name, _)| name.clone());
 		let kind = classes.iter().find_map(|(name, _)| ExceptionKind::from_type_name(name));
 		let std_base =
 			classes.iter().find(|(name, _)| name == STD_EXCEPTION).map(|(_, catchable)| *catchable);
