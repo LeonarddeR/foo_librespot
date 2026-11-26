@@ -892,6 +892,46 @@ impl crate::first_use::LoginPrompt for FakePrompt {
 	}
 }
 
+/// A clipboard that records the texts copied to it, or refuses them. Clones share their state.
+#[derive(Clone, Default)]
+pub struct FakeClipboard(Arc<Mutex<ClipboardState>>);
+
+#[derive(Default)]
+struct ClipboardState {
+	texts: Vec<String>,
+	refusal: Option<String>,
+}
+
+impl FakeClipboard {
+	/// The texts copied so far, oldest first.
+	pub fn texts(&self) -> Vec<String> {
+		self.0.lock().unwrap_or_else(PoisonError::into_inner).texts.clone()
+	}
+
+	/// Every copy fails with `why` from now on.
+	pub fn fail_with(&self, why: &str) {
+		self.0.lock().unwrap_or_else(PoisonError::into_inner).refusal = Some(why.to_owned());
+	}
+}
+
+impl crate::clipboard::Clipboard for FakeClipboard {
+	fn set_text(&self, text: &str) -> Result<(), String> {
+		let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+		if let Some(why) = &state.refusal {
+			return Err(why.clone());
+		}
+		state.texts.push(text.to_owned());
+		Ok(())
+	}
+}
+
+/// A [`FakeClipboard`], installed as the clipboard of this test process.
+pub fn installed_clipboard() -> FakeClipboard {
+	let fake = FakeClipboard::default();
+	crate::clipboard::install(Box::new(fake.clone()));
+	fake
+}
+
 /// A [`FakeBackend`], installed as the backend of this test process.
 pub fn installed_backend() -> FakeBackend {
 	let fake = FakeBackend::default();

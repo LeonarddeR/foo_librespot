@@ -6,6 +6,7 @@ mod advanced;
 mod art;
 mod artist_window;
 mod backend;
+mod clipboard;
 mod errors;
 mod fields;
 mod first_use;
