@@ -1,5 +1,6 @@
 //! File > Spotify > Playing track: opens the album, an artist, the radio or the show of the
-//! Spotify track or episode playing now, or adds it to a playlist.
+//! Spotify track or episode playing now, copies its web link or that of its album, an artist or
+//! the show, or adds it to a playlist.
 //!
 //! The commands follow the right-click rules ([`crate::spotify_menu`]) for the playing track
 //! alone, except that they are greyed out rather than hidden when nothing plays or the playing
@@ -15,6 +16,7 @@ use foxide2k::guid::Guid;
 use foxide2k::mainmenu::{MainMenuCommand, MainMenuPopup};
 use foxide2k::playback;
 
+use crate::copy_menu::copy_items;
 use crate::open_playlist::SpotifyMenu;
 use crate::playlist_window;
 use crate::related::Action;
@@ -114,6 +116,107 @@ impl MainMenuCommand for PlayingShow {
 	}
 }
 
+/// Copies the web link of the playing track.
+pub struct PlayingCopyTrackLink;
+
+impl MainMenuCommand for PlayingCopyTrackLink {
+	const GUID: Guid = Guid::from_u128(0x48a89999_e001_4845_9e09_e84af19464de);
+	const PARENT: Guid = PlayingTrack::GUID;
+	const SORT_PRIORITY: u32 = SORT_PRIORITY_BASE + 4;
+	const NAME: &'static str = "Copy track link";
+	const DESCRIPTION: &'static str = "Copies the web link of the playing Spotify track.";
+
+	fn shown() -> Shown {
+		shown(playing().as_ref(), Kind::Track)
+	}
+
+	fn execute() -> Result<()> {
+		copy_items(playing(), Kind::Track, Source::Playing, Self::NAME);
+		Ok(())
+	}
+}
+
+/// Copies the web link of the playing track's album.
+pub struct PlayingCopyAlbumLink;
+
+impl MainMenuCommand for PlayingCopyAlbumLink {
+	const GUID: Guid = Guid::from_u128(0x32695716_0a49_458a_bef4_5dd1c1dc7067);
+	const PARENT: Guid = PlayingTrack::GUID;
+	const SORT_PRIORITY: u32 = SORT_PRIORITY_BASE + 5;
+	const NAME: &'static str = "Copy album link";
+	const DESCRIPTION: &'static str = "Copies the web link of the playing Spotify track's album.";
+
+	fn shown() -> Shown {
+		shown(playing().as_ref(), Kind::Track)
+	}
+
+	fn execute() -> Result<()> {
+		open(playing(), Source::Playing, Self::NAME, Related::Album, Action::Copy);
+		Ok(())
+	}
+}
+
+/// Copies the web link of the playing track's artist when Spotify names one, or lists its artists
+/// in the artist window to copy one.
+pub struct PlayingCopyArtistLink;
+
+impl MainMenuCommand for PlayingCopyArtistLink {
+	const GUID: Guid = Guid::from_u128(0x01b739db_266a_4b03_85d2_4bcce591a68b);
+	const PARENT: Guid = PlayingTrack::GUID;
+	const SORT_PRIORITY: u32 = SORT_PRIORITY_BASE + 6;
+	const NAME: &'static str = "Copy artist link…";
+	const DESCRIPTION: &'static str = "Copies the web link of the playing Spotify track's artist, or lists its artists to pick from.";
+
+	fn shown() -> Shown {
+		shown(playing().as_ref(), Kind::Track)
+	}
+
+	fn execute() -> Result<()> {
+		open_artists(playing(), Source::Playing, Self::NAME, Action::Copy);
+		Ok(())
+	}
+}
+
+/// Copies the web link of the playing episode.
+pub struct PlayingCopyEpisodeLink;
+
+impl MainMenuCommand for PlayingCopyEpisodeLink {
+	const GUID: Guid = Guid::from_u128(0x8f25a421_a067_498d_bb33_d8a882dd3a77);
+	const PARENT: Guid = PlayingTrack::GUID;
+	const SORT_PRIORITY: u32 = SORT_PRIORITY_BASE + 7;
+	const NAME: &'static str = "Copy episode link";
+	const DESCRIPTION: &'static str = "Copies the web link of the playing Spotify episode.";
+
+	fn shown() -> Shown {
+		shown(playing().as_ref(), Kind::Episode)
+	}
+
+	fn execute() -> Result<()> {
+		copy_items(playing(), Kind::Episode, Source::Playing, Self::NAME);
+		Ok(())
+	}
+}
+
+/// Copies the web link of the playing episode's show.
+pub struct PlayingCopyShowLink;
+
+impl MainMenuCommand for PlayingCopyShowLink {
+	const GUID: Guid = Guid::from_u128(0xca6e58fb_0583_4b8e_8498_458f1da2c993);
+	const PARENT: Guid = PlayingTrack::GUID;
+	const SORT_PRIORITY: u32 = SORT_PRIORITY_BASE + 8;
+	const NAME: &'static str = "Copy show link";
+	const DESCRIPTION: &'static str = "Copies the web link of the playing Spotify episode's show.";
+
+	fn shown() -> Shown {
+		shown(playing().as_ref(), Kind::Episode)
+	}
+
+	fn execute() -> Result<()> {
+		open(playing(), Source::Playing, Self::NAME, Related::Show, Action::Copy);
+		Ok(())
+	}
+}
+
 /// Opens the Add to playlist window for the playing track or episode, as the right-click "Add to
 /// playlist…" does for the selection.
 pub struct PlayingAddToPlaylist;
@@ -121,7 +224,7 @@ pub struct PlayingAddToPlaylist;
 impl MainMenuCommand for PlayingAddToPlaylist {
 	const GUID: Guid = Guid::from_u128(0x5586b6ac_c3a2_4a6c_9b98_773c8aca259b);
 	const PARENT: Guid = PlayingTrack::GUID;
-	const SORT_PRIORITY: u32 = SORT_PRIORITY_BASE + 4;
+	const SORT_PRIORITY: u32 = SORT_PRIORITY_BASE + 9;
 	const NAME: &'static str = "Add to playlist…";
 	const DESCRIPTION: &'static str = "Adds the playing Spotify track to Liked Songs or your Spotify playlists, or removes it, in a window that saves on OK.";
 
@@ -161,14 +264,17 @@ mod tests {
 	use foxide2k_ui::testing::pump_messages;
 
 	use super::{
-		PlayingAddToPlaylist, PlayingAlbum, PlayingArtist, PlayingRadio, PlayingShow, PlayingTrack,
+		PlayingAddToPlaylist, PlayingAlbum, PlayingArtist, PlayingCopyAlbumLink,
+		PlayingCopyArtistLink, PlayingCopyEpisodeLink, PlayingCopyShowLink, PlayingCopyTrackLink,
+		PlayingRadio, PlayingShow, PlayingTrack,
 	};
 	use crate::artist_window::{STATUS, WINDOW};
 	use crate::open_playlist::{OpenPlaylist, SpotifyMenu};
 	use crate::playlist_window;
 	use crate::testing::{
-		BOTH_GETTYS, EPISODE, GETTY_TRACK, LOCAL, NO_FIELDS, ONE_ARTIST, entry, episode,
-		getty_track, installed_api, installed_api_and_backend, library_holding,
+		ALBUM_ID, BOTH_GETTYS, EPISODE, GETTY_TRACK, LOCAL, NO_FIELDS, ONE_ARTIST, TRACK_ID, entry,
+		episode, getty_track, installed_api, installed_api_and_backend, installed_clipboard,
+		library_holding, wait_until,
 	};
 	use crate::window::brought_up;
 
@@ -188,6 +294,20 @@ mod tests {
 			command::<PlayingArtist>().display(0),
 			command::<PlayingRadio>().display(0),
 			command::<PlayingShow>().display(0),
+		]
+		.into_iter()
+		.flatten()
+		.collect()
+	}
+
+	/// The copy entries Playing track shows, in menu order, with their flags.
+	fn copies_shown() -> Vec<(String, u32)> {
+		[
+			command::<PlayingCopyTrackLink>().display(0),
+			command::<PlayingCopyAlbumLink>().display(0),
+			command::<PlayingCopyArtistLink>().display(0),
+			command::<PlayingCopyEpisodeLink>().display(0),
+			command::<PlayingCopyShowLink>().display(0),
 		]
 		.into_iter()
 		.flatten()
@@ -251,11 +371,46 @@ mod tests {
 				SORT_PRIORITY_BASE + 3,
 			),
 			(
+				command::<PlayingCopyTrackLink>(),
+				0x48a89999_e001_4845_9e09_e84af19464de,
+				"Copy track link",
+				"Copies the web link of the playing Spotify track.",
+				SORT_PRIORITY_BASE + 4,
+			),
+			(
+				command::<PlayingCopyAlbumLink>(),
+				0x32695716_0a49_458a_bef4_5dd1c1dc7067,
+				"Copy album link",
+				"Copies the web link of the playing Spotify track's album.",
+				SORT_PRIORITY_BASE + 5,
+			),
+			(
+				command::<PlayingCopyArtistLink>(),
+				0x01b739db_266a_4b03_85d2_4bcce591a68b,
+				"Copy artist link…",
+				"Copies the web link of the playing Spotify track's artist, or lists its artists to pick from.",
+				SORT_PRIORITY_BASE + 6,
+			),
+			(
+				command::<PlayingCopyEpisodeLink>(),
+				0x8f25a421_a067_498d_bb33_d8a882dd3a77,
+				"Copy episode link",
+				"Copies the web link of the playing Spotify episode.",
+				SORT_PRIORITY_BASE + 7,
+			),
+			(
+				command::<PlayingCopyShowLink>(),
+				0xca6e58fb_0583_4b8e_8498_458f1da2c993,
+				"Copy show link",
+				"Copies the web link of the playing Spotify episode's show.",
+				SORT_PRIORITY_BASE + 8,
+			),
+			(
 				command::<PlayingAddToPlaylist>(),
 				0x5586b6ac_c3a2_4a6c_9b98_773c8aca259b,
 				"Add to playlist…",
 				"Adds the playing Spotify track to Liked Songs or your Spotify playlists, or removes it, in a window that saves on OK.",
-				SORT_PRIORITY_BASE + 4,
+				SORT_PRIORITY_BASE + 9,
 			),
 		];
 		for (entry, guid, name, description, sort_priority) in entries {
@@ -400,6 +555,76 @@ mod tests {
 			api.popups(),
 			[play_one("Open album", "track"), play_one("Open show", "episode")]
 		);
+		assert!(fake.related_calls().is_empty());
+	}
+
+	#[test]
+	fn copy_entries_follow_the_playing_item() {
+		let api = installed_api();
+		assert_eq!(
+			copies_shown(),
+			[
+				entry("Copy track link", FLAG_DISABLED),
+				entry("Copy album link", FLAG_DISABLED),
+				entry("Copy artist link…", FLAG_DISABLED),
+				entry("Copy episode link", FLAG_DISABLED),
+				entry("Copy show link", FLAG_DISABLED),
+			]
+		);
+		api.set_now_playing(Some((GETTY_TRACK, BOTH_GETTYS)));
+		assert_eq!(
+			copies_shown(),
+			[
+				entry("Copy track link", 0),
+				entry("Copy album link", 0),
+				entry("Copy artist link…", 0)
+			]
+		);
+		api.set_now_playing(Some((EPISODE, NO_FIELDS)));
+		assert_eq!(copies_shown(), [entry("Copy episode link", 0), entry("Copy show link", 0)]);
+	}
+
+	#[test]
+	fn copy_track_link_copies_the_playing_track() {
+		let api = installed_api();
+		let clipboard = installed_clipboard();
+		api.set_now_playing(Some((GETTY_TRACK, BOTH_GETTYS)));
+		press::<PlayingCopyTrackLink>();
+		assert_eq!(clipboard.texts(), [format!("https://open.spotify.com/track/{TRACK_ID}")]);
+		assert_eq!(
+			api.console_lines(),
+			["foo_librespot: copied the track link of In Christ Alone"]
+		);
+		assert!(api.popups().is_empty());
+	}
+
+	#[test]
+	fn copy_album_link_copies_the_playing_tracks_album() {
+		let (api, fake) = installed_api_and_backend();
+		let clipboard = installed_clipboard();
+		api.set_now_playing(Some((GETTY_TRACK, BOTH_GETTYS)));
+		press::<PlayingCopyAlbumLink>();
+		wait_until(|| api.run_main_thread() > 0);
+		assert_eq!(fake.related_calls(), [(getty_track(), Related::Album)]);
+		assert_eq!(clipboard.texts(), [format!("https://open.spotify.com/album/{ALBUM_ID}")]);
+		assert_eq!(
+			api.console_lines(),
+			["foo_librespot: copied the album link of In Christ Alone"]
+		);
+		assert!(api.location_requests().is_empty());
+	}
+
+	#[test]
+	fn a_copy_key_with_nothing_playing_says_what_to_play() {
+		let (api, fake) = installed_api_and_backend();
+		let clipboard = installed_clipboard();
+		press::<PlayingCopyTrackLink>();
+		press::<PlayingCopyShowLink>();
+		assert_eq!(
+			api.popups(),
+			[play_one("Copy track link", "track"), play_one("Copy show link", "episode")]
+		);
+		assert!(clipboard.texts().is_empty());
 		assert!(fake.related_calls().is_empty());
 	}
 
