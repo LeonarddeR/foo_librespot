@@ -252,14 +252,16 @@ fn shown(playing: Option<&SpotifyItem>, kind: Kind) -> Shown {
 
 #[cfg(test)]
 mod tests {
-	use foo_librespot_core::related::Related;
+	use foo_librespot_core::SpotifyId;
+	use foo_librespot_core::link::LinkKind;
+	use foo_librespot_core::related::{Found, Opened, Related};
 	use foxide2k::abi::mainmenu::{COMMANDS_V2_IID, FLAG_DISABLED, SORT_PRIORITY_BASE};
 	use foxide2k::guid::Guid;
 	use foxide2k::mainmenu::{
 		MainMenuCommand, MainMenuPopup, mainmenu_command_service, mainmenu_popup_service,
 	};
 	use foxide2k::popup::PopupIcon;
-	use foxide2k::testing::MainMenuHandle;
+	use foxide2k::testing::{FakeFields, MainMenuHandle};
 	use foxide2k_ui::host::destroy;
 	use foxide2k_ui::testing::pump_messages;
 
@@ -272,11 +274,20 @@ mod tests {
 	use crate::open_playlist::{OpenPlaylist, SpotifyMenu};
 	use crate::playlist_window;
 	use crate::testing::{
-		ALBUM_ID, BOTH_GETTYS, EPISODE, GETTY_TRACK, LOCAL, NO_FIELDS, ONE_ARTIST, TRACK_ID, entry,
-		episode, getty_track, installed_api, installed_api_and_backend, installed_clipboard,
-		library_holding, wait_until,
+		ALBUM_ID, BOTH_GETTYS, EPISODE, EPISODE_ID, GETTY_TRACK, KEITH_ID, LOCAL, NO_FIELDS,
+		ONE_ARTIST, TRACK_ID, entry, episode, getty_artists, getty_track, installed_api,
+		installed_api_and_backend, installed_clipboard, library_holding, wait_until,
 	};
 	use crate::window::brought_up;
+
+	/// What foobar2000 stores for the episode "Singing the Psalms".
+	const PSALMS: FakeFields<'static> =
+		&[("ARTIST", &["Sing! Podcast"]), ("TITLE", &["Singing the Psalms"])];
+
+	/// The Sing! Podcast show.
+	fn sing_podcast() -> SpotifyId {
+		SpotifyId::from_raw(&[0x5a; 16]).unwrap()
+	}
 
 	fn command<T: MainMenuCommand>() -> MainMenuHandle {
 		MainMenuHandle::new(mainmenu_command_service::<T>())
@@ -609,6 +620,57 @@ mod tests {
 		assert_eq!(
 			api.console_lines(),
 			["foo_librespot: copied the album link of In Christ Alone"]
+		);
+		assert!(api.location_requests().is_empty());
+	}
+
+	#[test]
+	fn copy_artist_link_copies_the_playing_tracks_artist() {
+		let (api, fake) = installed_api_and_backend();
+		let clipboard = installed_clipboard();
+		fake.related_with(|_, _| Ok(Found::One(getty_artists().remove(0))));
+		api.set_now_playing(Some((GETTY_TRACK, ONE_ARTIST)));
+		press::<PlayingCopyArtistLink>();
+		wait_until(|| api.run_main_thread() > 0);
+		assert_eq!(fake.related_calls(), [(getty_track(), Related::Artist)]);
+		assert_eq!(clipboard.texts(), [format!("https://open.spotify.com/artist/{KEITH_ID}")]);
+		assert_eq!(
+			api.console_lines(),
+			["foo_librespot: copied the artist link of In Christ Alone"]
+		);
+		assert!(api.location_requests().is_empty());
+	}
+
+	#[test]
+	fn copy_episode_link_copies_the_playing_episode() {
+		let api = installed_api();
+		let clipboard = installed_clipboard();
+		api.set_now_playing(Some((EPISODE, PSALMS)));
+		press::<PlayingCopyEpisodeLink>();
+		assert_eq!(clipboard.texts(), [format!("https://open.spotify.com/episode/{EPISODE_ID}")]);
+		assert_eq!(
+			api.console_lines(),
+			["foo_librespot: copied the episode link of Singing the Psalms"]
+		);
+		assert!(api.popups().is_empty());
+	}
+
+	#[test]
+	fn copy_show_link_copies_the_playing_episodes_show() {
+		let (api, fake) = installed_api_and_backend();
+		let clipboard = installed_clipboard();
+		fake.related_with(|_, _| {
+			Ok(Found::One(Opened::new("Sing! Podcast", LinkKind::Show, sing_podcast())))
+		});
+		api.set_now_playing(Some((EPISODE, PSALMS)));
+		press::<PlayingCopyShowLink>();
+		wait_until(|| api.run_main_thread() > 0);
+		assert_eq!(fake.related_calls(), [(episode(), Related::Show)]);
+		let show = format!("https://open.spotify.com/show/{}", sing_podcast().to_base62());
+		assert_eq!(clipboard.texts(), [show]);
+		assert_eq!(
+			api.console_lines(),
+			["foo_librespot: copied the show link of Singing the Psalms"]
 		);
 		assert!(api.location_requests().is_empty());
 	}
