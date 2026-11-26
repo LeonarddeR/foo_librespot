@@ -12,6 +12,7 @@ pub mod accessibility;
 	clippy::nursery
 )]
 mod bindings;
+pub mod clipboard;
 pub mod error;
 pub mod host;
 pub mod template;

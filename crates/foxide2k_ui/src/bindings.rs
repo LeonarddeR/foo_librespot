@@ -1,6 +1,11 @@
 pub mod Windows {
 	pub mod Win32 {
 		#[inline]
+		pub unsafe fn CloseClipboard() -> windows_core::BOOL {
+			windows_core::link!("user32.dll" "system" fn CloseClipboard() -> windows_core::BOOL);
+			unsafe { CloseClipboard() }
+		}
+		#[inline]
 		pub unsafe fn CoCreateInstance<P1, T>(
 			rclsid: *const windows_core::GUID,
 			punkouter: P1,
@@ -59,6 +64,11 @@ pub mod Windows {
 		pub unsafe fn DispatchMessageW(lpmsg: *const MSG) -> LRESULT {
 			windows_core::link!("user32.dll" "system" fn DispatchMessageW(lpmsg : *const MSG) -> LRESULT);
 			unsafe { DispatchMessageW(lpmsg) }
+		}
+		#[inline]
+		pub unsafe fn EmptyClipboard() -> windows_core::BOOL {
+			windows_core::link!("user32.dll" "system" fn EmptyClipboard() -> windows_core::BOOL);
+			unsafe { EmptyClipboard() }
 		}
 		#[inline]
 		pub unsafe fn EnableWindow(hwnd: HWND, benable: bool) -> windows_core::BOOL {
@@ -125,6 +135,26 @@ pub mod Windows {
 			unsafe { GetWindowTextW(hwnd, lpstring, nmaxcount) }
 		}
 		#[inline]
+		pub unsafe fn GlobalAlloc(uflags: u32, dwbytes: usize) -> HGLOBAL {
+			windows_core::link!("kernel32.dll" "system" fn GlobalAlloc(uflags : u32, dwbytes : usize) -> HGLOBAL);
+			unsafe { GlobalAlloc(uflags, dwbytes) }
+		}
+		#[inline]
+		pub unsafe fn GlobalFree(hmem: HGLOBAL) -> HGLOBAL {
+			windows_core::link!("kernel32.dll" "system" fn GlobalFree(hmem : HGLOBAL) -> HGLOBAL);
+			unsafe { GlobalFree(hmem) }
+		}
+		#[inline]
+		pub unsafe fn GlobalLock(hmem: HGLOBAL) -> *mut core::ffi::c_void {
+			windows_core::link!("kernel32.dll" "system" fn GlobalLock(hmem : HGLOBAL) -> *mut core::ffi::c_void);
+			unsafe { GlobalLock(hmem) }
+		}
+		#[inline]
+		pub unsafe fn GlobalUnlock(hmem: HGLOBAL) -> windows_core::BOOL {
+			windows_core::link!("kernel32.dll" "system" fn GlobalUnlock(hmem : HGLOBAL) -> windows_core::BOOL);
+			unsafe { GlobalUnlock(hmem) }
+		}
+		#[inline]
 		pub unsafe fn InitCommonControlsEx(
 			picce: *const INITCOMMONCONTROLSEX,
 		) -> windows_core::BOOL {
@@ -150,6 +180,11 @@ pub mod Windows {
 		pub unsafe fn NotifyWinEvent(event: u32, hwnd: HWND, idobject: i32, idchild: i32) {
 			windows_core::link!("user32.dll" "system" fn NotifyWinEvent(event : u32, hwnd : HWND, idobject : i32, idchild : i32));
 			unsafe { NotifyWinEvent(event, hwnd, idobject, idchild) }
+		}
+		#[inline]
+		pub unsafe fn OpenClipboard(hwndnewowner: Option<HWND>) -> windows_core::BOOL {
+			windows_core::link!("user32.dll" "system" fn OpenClipboard(hwndnewowner : HWND) -> windows_core::BOOL);
+			unsafe { OpenClipboard(hwndnewowner.unwrap_or(core::mem::zeroed()) as _) }
 		}
 		#[inline]
 		pub unsafe fn PeekMessageW(
@@ -189,6 +224,11 @@ pub mod Windows {
 		) -> LRESULT {
 			windows_core::link!("user32.dll" "system" fn SendMessageW(hwnd : HWND, msg : u32, wparam : WPARAM, lparam : LPARAM) -> LRESULT);
 			unsafe { SendMessageW(hwnd, msg, wparam, lparam) }
+		}
+		#[inline]
+		pub unsafe fn SetClipboardData(uformat: u32, hmem: Option<HANDLE>) -> HANDLE {
+			windows_core::link!("user32.dll" "system" fn SetClipboardData(uformat : u32, hmem : HANDLE) -> HANDLE);
+			unsafe { SetClipboardData(uformat, hmem.unwrap_or(core::mem::zeroed()) as _) }
 		}
 		#[inline]
 		pub unsafe fn SetForegroundWindow(hwnd: HWND) -> windows_core::BOOL {
@@ -252,6 +292,7 @@ pub mod Windows {
 		pub const CB_RESETCONTENT: i32 = 331;
 		pub const CB_SETCURSEL: i32 = 334;
 		pub const CB_SETEDITSEL: i32 = 322;
+		pub const CF_UNICODETEXT: i32 = 13;
 		pub const CHILDID_SELF: i32 = 0;
 		pub type CLSCTX = u32;
 		pub const CLSCTX_INPROC_SERVER: CLSCTX = 1;
@@ -355,7 +396,12 @@ pub mod Windows {
 		pub const ES_MULTILINE: i32 = 4;
 		pub const ES_READONLY: i32 = 2048;
 		pub const EVENT_OBJECT_LIVEREGIONCHANGED: i32 = 32793;
+		pub const GMEM_MOVEABLE: i32 = 2;
 		pub const GWL_STYLE: i32 = -16;
+		#[repr(transparent)]
+		#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+		pub struct HANDLE(pub *mut core::ffi::c_void);
+		pub type HGLOBAL = HANDLE;
 		#[repr(transparent)]
 		#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 		pub struct HINSTANCE(pub *mut core::ffi::c_void);

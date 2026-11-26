@@ -25,7 +25,9 @@
     CBS_AUTOHSCROLL
     CBS_DROPDOWN
     CBS_DROPDOWNLIST
+    CF_UNICODETEXT
     CHILDID_SELF
+    CloseClipboard
     CLSCTX_INPROC_SERVER
     CLSID_AccPropServices
     COINIT_APARTMENTTHREADED
@@ -41,6 +43,7 @@
     DS_MODALFRAME
     DS_SETFONT
     DWLP_MSGRESULT
+    EmptyClipboard
     EnableWindow
     EN_SETFOCUS
     ES_AUTOHSCROLL
@@ -58,6 +61,11 @@
     GWL_STYLE
     GetWindowTextLengthW
     GetWindowTextW
+    GlobalAlloc
+    GlobalFree
+    GlobalLock
+    GlobalUnlock
+    GMEM_MOVEABLE
     IAccPropServices
     ICC_LISTVIEW_CLASSES
     IDCANCEL
@@ -117,10 +125,12 @@
     NMHDR
     NotifyWinEvent
     OBJID_CLIENT
+    OpenClipboard
     PeekMessageW
     PM_REMOVE
     PostMessageW
     SendMessageW
+    SetClipboardData
     SetForegroundWindow
     SetWindowLongPtrW
     SetWindowTextW

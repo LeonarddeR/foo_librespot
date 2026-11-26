@@ -91,24 +91,21 @@ impl Dialog {
 	}
 
 	pub fn set_text(&self, id: u16, text: &str) {
-		let text = wide(text);
-		unsafe {
-			let _ = SetWindowTextW(self.control(id), PCWSTR(text.as_ptr()));
-		}
+		set_window_text(self.control(id), text);
 	}
 
 	pub fn text(&self, id: u16) -> String {
-		let control = self.control(id);
-		let length = unsafe { GetWindowTextLengthW(control) };
-		let mut buffer = vec![0u16; usize::try_from(length).unwrap_or(0) + 1];
-		let copied = unsafe {
-			GetWindowTextW(
-				control,
-				windows_core::PWSTR(buffer.as_mut_ptr()),
-				i32::try_from(buffer.len()).unwrap_or(i32::MAX),
-			)
-		};
-		String::from_utf16_lossy(&buffer[..usize::try_from(copied).unwrap_or(0)])
+		window_text(self.control(id))
+	}
+
+	/// Sets the dialog's own caption.
+	pub fn set_title(&self, text: &str) {
+		set_window_text(self.raw(), text);
+	}
+
+	/// The dialog's own caption.
+	pub fn title(&self) -> String {
+		window_text(self.raw())
 	}
 
 	pub fn enable(&self, id: u16, enabled: bool) {
@@ -517,6 +514,26 @@ impl Dialog {
 			let _ = SetForegroundWindow(self.raw());
 		}
 	}
+}
+
+fn set_window_text(window: HWND, text: &str) {
+	let text = wide(text);
+	unsafe {
+		let _ = SetWindowTextW(window, PCWSTR(text.as_ptr()));
+	}
+}
+
+fn window_text(window: HWND) -> String {
+	let length = unsafe { GetWindowTextLengthW(window) };
+	let mut buffer = vec![0u16; usize::try_from(length).unwrap_or(0) + 1];
+	let copied = unsafe {
+		GetWindowTextW(
+			window,
+			PWSTR(buffer.as_mut_ptr()),
+			i32::try_from(buffer.len()).unwrap_or(i32::MAX),
+		)
+	};
+	String::from_utf16_lossy(&buffer[..usize::try_from(copied).unwrap_or(0)])
 }
 
 /// Reads a text that a control copies without saying how long it is. `copy` fills the buffer
@@ -933,6 +950,19 @@ mod tests {
 			"Log in to Spotify"
 		);
 		assert_eq!(dialog.focused(), Some(104));
+		destroy(dialog);
+	}
+
+	#[test]
+	fn a_dialog_title_can_be_set_and_read_back() {
+		let dialog = create_modeless_dialog(
+			hidden_window(),
+			&template(MODELESS),
+			Box::new(Recorder::default()),
+		)
+		.unwrap();
+		dialog.set_title("Copy a Spotify artist's link");
+		assert_eq!(dialog.title(), "Copy a Spotify artist's link");
 		destroy(dialog);
 	}
 
