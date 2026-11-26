@@ -55,9 +55,7 @@ impl Link {
 	/// The link as an `open.spotify.com` web address.
 	pub fn web_url(&self) -> String {
 		match self {
-			Self::Id { kind, id } => {
-				format!("{WEB_ORIGIN}/{}/{}", id_uri(*kind, *id).item_type(), id.to_base62())
-			}
+			Self::Id { kind, id } => web_address(&id_uri(*kind, *id), *id),
 			Self::LikedSongs { account: None } => format!("{WEB_ORIGIN}/collection/tracks"),
 			Self::LikedSongs { account: Some(account) } => {
 				format!("{WEB_ORIGIN}/user/{account}/collection/tracks")
@@ -88,6 +86,11 @@ const fn id_uri(kind: LinkKind, id: SpotifyId) -> SpotifyUri {
 	}
 }
 
+/// The `open.spotify.com` web address of `uri`, whose id is `id`.
+fn web_address(uri: &SpotifyUri, id: SpotifyId) -> String {
+	format!("{WEB_ORIGIN}/{}/{}", uri.item_type(), id.to_base62())
+}
+
 /// Something that plays: a track or a podcast episode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ItemId {
@@ -112,11 +115,7 @@ impl ItemId {
 
 	/// The item's `open.spotify.com` web address.
 	pub fn web_url(self) -> String {
-		let kind = match self {
-			Self::Track(_) => LinkKind::Track,
-			Self::Episode(_) => LinkKind::Episode,
-		};
-		Link::Id { kind, id: self.id() }.web_url()
+		web_address(&self.uri(), self.id())
 	}
 }
 
@@ -612,7 +611,7 @@ mod tests {
 
 	#[test]
 	fn web_urls_parse_back_to_the_same_link() {
-		for link in [
+		for original in [
 			link(LinkKind::Track, TRACK),
 			link(LinkKind::Album, ALBUM),
 			link(LinkKind::Playlist, PLAYLIST),
@@ -624,8 +623,8 @@ mod tests {
 			Link::Search("in christ alone".to_owned()),
 			Link::Search("Händel & 100%".to_owned()),
 		] {
-			let url = link.web_url();
-			assert_eq!(parse_link(&url), Ok(link), "{url}");
+			let url = original.web_url();
+			assert_eq!(parse_link(&url), Ok(original), "{url}");
 		}
 	}
 }

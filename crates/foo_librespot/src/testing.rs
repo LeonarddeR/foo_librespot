@@ -18,6 +18,7 @@ use foo_librespot_core::related::{Found, Opened, Related, related_in};
 use foo_librespot_core::replaygain::ReplayGain;
 use foo_librespot_core::resolve::{ArtistTracks, Resolved};
 use foo_librespot_core::{CoreError, SpotifyId};
+use foxide2k::abi::contextmenu::{FLAG_DISABLED, FLAG_GRAYED};
 use foxide2k::contextmenu::{ContextMenuCommand, context_menu_command_service};
 use foxide2k::guid::Guid;
 use foxide2k::popup::PopupIcon;
@@ -88,9 +89,17 @@ pub const ONE_ARTIST: FakeFields<'static> =
 	&[("ARTIST", &["Keith & Kristyn Getty"]), ("TITLE", &["In Christ Alone"])];
 pub const NO_FIELDS: FakeFields<'static> = &[];
 
+/// The flags of a greyed-out right-click entry.
+pub const GREYED: u32 = FLAG_DISABLED | FLAG_GRAYED;
+
 /// A menu entry's name and flags, as the test handles show them.
 pub fn entry(name: &str, flags: u32) -> (String, u32) {
 	(name.to_owned(), flags)
+}
+
+/// A selection of `tracks`, each a path and what foobar2000 stores for it.
+pub fn select(tracks: &[(&str, FakeFields<'_>)]) -> FakeHandleList {
+	*FakeHandleList::with_meta(tracks)
 }
 
 /// The right-click command `T`, as foobar2000 reaches it.

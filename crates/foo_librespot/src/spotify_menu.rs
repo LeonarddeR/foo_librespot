@@ -1,5 +1,6 @@
 //! Right-click > Spotify: opens the album, an artist, the radio or the show of the one Spotify
-//! track or episode selected, and holds "Add to playlist…" ([`crate::playlist_menu`]).
+//! track or episode selected. The submenu also holds the copy commands ([`crate::copy_menu`])
+//! and "Add to playlist…" ([`crate::playlist_menu`]).
 //!
 //! An open command shows only for the kind of item it opens from, a track or an episode, and is
 //! greyed out when several Spotify items are selected. Local files in the selection are left
@@ -8,8 +9,9 @@
 //! select one, and nothing is looked up. The menu reads only what foobar2000 stores and never
 //! waits for Spotify; how a command shows is read from the selection's paths alone.
 //!
-//! These rules take the Spotify items and where they came from, so File > Spotify > Playing
-//! track ([`crate::playing_menu`]) follows them for the playing track.
+//! These rules take the Spotify items and where they came from. "Copy album link", "Copy artist
+//! link…" and "Copy show link" follow them too, as does File > Spotify > Playing track
+//! ([`crate::playing_menu`]) for the playing track.
 
 use std::ops::ControlFlow;
 
@@ -119,7 +121,7 @@ impl ContextMenuCommand for OpenShow {
 	}
 }
 
-/// What an open command opens from.
+/// Whether a Spotify item is a track or an episode.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
 	Track,
@@ -134,7 +136,7 @@ impl Kind {
 		}
 	}
 
-	/// What opening `what` starts from: an episode for its show, a track for anything else.
+	/// What a lookup of `what` starts from: an episode for its show, a track for anything else.
 	const fn opening(what: &Related) -> Self {
 		match what {
 			Related::Show => Self::Episode,
@@ -168,8 +170,7 @@ impl Source {
 		match (self, kind) {
 			(Self::Selection, Kind::Track) => "Select a Spotify track first.",
 			(Self::Selection, Kind::Episode) => "Select a Spotify episode first.",
-			(Self::Playing, Kind::Track) => "Play a Spotify track first.",
-			(Self::Playing, Kind::Episode) => "Play a Spotify episode first.",
+			(Self::Playing, _) => self.wants(kind),
 		}
 	}
 
@@ -196,14 +197,24 @@ pub fn spotify_items(selection: &HandleList<'_>) -> impl Iterator<Item = Spotify
 	selection.tracks().unwrap_or_default().into_iter().filter_map(spotify_item)
 }
 
-/// How a command that opens from `kind` shows for `selection`, read from the paths alone, as
-/// [`shown_among`] says. Hidden when the selection can't be read.
+/// How a command that takes one Spotify item of `kind` shows for `selection`, read from the
+/// paths alone, as [`shown_among`] says. Hidden when the selection can't be read.
 pub fn shown_for(selection: &HandleList<'_>, kind: Kind) -> Shown {
 	let mut tally = Tally::new(kind);
 	let read = selection.try_for_each_path(|path| {
 		parse_item(path).map_or(ControlFlow::Continue(()), |item| tally.add(item))
 	});
 	if read.is_ok() { tally.shown() } else { Shown::Hidden }
+}
+
+/// Enabled once a path names a Spotify item of `kind`, or any Spotify item when `kind` is `None`;
+/// hidden when none does or the selection can't be read.
+pub fn shown_for_any(selection: &HandleList<'_>, kind: Option<Kind>) -> Shown {
+	let found = selection.try_for_each_path(|path| match parse_item(path) {
+		Some(item) if kind.is_none_or(|kind| Kind::of(item) == kind) => ControlFlow::Break(()),
+		_ => ControlFlow::Continue(()),
+	});
+	if matches!(found, Ok(ControlFlow::Break(()))) { Shown::Enabled } else { Shown::Hidden }
 }
 
 /// Hidden when none of the Spotify `items` is of `kind`, enabled when the only one is, and
@@ -214,7 +225,7 @@ pub fn shown_among(items: impl IntoIterator<Item = ItemId>, kind: Kind) -> Shown
 	tally.shown()
 }
 
-/// How many Spotify items a command has seen, and whether one is of the kind it opens from.
+/// How many Spotify items a command has seen, and whether one is of the kind it takes.
 struct Tally {
 	kind: Kind,
 	items: usize,
@@ -318,30 +329,22 @@ mod tests {
 	use foo_librespot_core::link::{ItemId, LinkKind};
 	use foo_librespot_core::related::{Found, Opened, Related};
 	use foo_librespot_core::{CoreError, SpotifyId};
-	use foxide2k::abi::contextmenu::{
-		ENABLED_DEFAULT_ON, FLAG_DISABLED, FLAG_GRAYED, GROUP_ROOT, TYPE_COMMAND,
-	};
+	use foxide2k::abi::contextmenu::{ENABLED_DEFAULT_ON, GROUP_ROOT, TYPE_COMMAND};
 	use foxide2k::contextmenu::{ContextMenuGroup, Shown, context_menu_group_service};
 	use foxide2k::guid::Guid;
 	use foxide2k::popup::PopupIcon;
-	use foxide2k::testing::{ContextMenuGroupHandle, FakeFields, FakeHandleList};
+	use foxide2k::testing::{ContextMenuGroupHandle, FakeHandleList};
 	use foxide2k_ui::host::destroy;
 	use foxide2k_ui::testing::pump_messages;
 
 	use super::{Kind, OpenAlbum, OpenArtist, OpenShow, SpotifyGroup, TrackRadio, shown_among};
 	use crate::artist_window::{self, LIST, STATUS, WINDOW};
 	use crate::testing::{
-		BOTH_GETTYS, EPISODE, GETTY_TRACK, LOCAL, NO_FIELDS, ONE_ARTIST, OTHER_TRACK, TRACK_ID,
-		choose, command, entry, episode, getty_artists, getty_track, installed_api_and_backend,
-		press, wait_until,
+		BOTH_GETTYS, EPISODE, GETTY_TRACK, GREYED, LOCAL, NO_FIELDS, ONE_ARTIST, OTHER_TRACK,
+		TRACK_ID, choose, command, entry, episode, getty_artists, getty_track,
+		installed_api_and_backend, press, select, wait_until,
 	};
 	use crate::window::brought_up;
-
-	const GREYED: u32 = FLAG_DISABLED | FLAG_GRAYED;
-
-	fn select(tracks: &[(&str, FakeFields<'_>)]) -> FakeHandleList {
-		*FakeHandleList::with_meta(tracks)
-	}
 
 	/// The open entries the Spotify submenu shows for `data`, in menu order, with their flags.
 	fn shown(data: &FakeHandleList) -> Vec<(String, u32)> {

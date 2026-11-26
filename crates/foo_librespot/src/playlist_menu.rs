@@ -6,16 +6,13 @@
 //! bound key runs it whatever the menu would show; when the selection holds no Spotify item, a
 //! popup says to select one, and the window doesn't open.
 
-use std::ops::ControlFlow;
-
-use foo_librespot_core::link::parse_item;
 use foxide2k::contextmenu::{ContextMenuCommand, ContextMenuGroup, Shown};
 use foxide2k::error::Result;
 use foxide2k::guid::Guid;
 use foxide2k::metadb::HandleList;
 
 use crate::playlist_window;
-use crate::spotify_menu::{Source, SpotifyGroup, spotify_items};
+use crate::spotify_menu::{Source, SpotifyGroup, shown_for_any, spotify_items};
 
 /// The last entry of the right-click Spotify submenu.
 pub struct AddToPlaylist;
@@ -30,11 +27,7 @@ impl ContextMenuCommand for AddToPlaylist {
 	/// Enabled once a path names a Spotify item; hidden when none does or the selection can't be
 	/// read.
 	fn shown(selection: &HandleList<'_>) -> Shown {
-		let found = selection.try_for_each_path(|path| match parse_item(path) {
-			Some(_) => ControlFlow::Break(()),
-			None => ControlFlow::Continue(()),
-		});
-		if matches!(found, Ok(ControlFlow::Break(()))) { Shown::Enabled } else { Shown::Hidden }
+		shown_for_any(selection, None)
 	}
 
 	fn execute(selection: &HandleList<'_>) -> Result<()> {

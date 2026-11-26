@@ -244,8 +244,8 @@ fn playing() -> Option<SpotifyItem> {
 	playback::now_playing().ok().flatten().and_then(spotify_item)
 }
 
-/// How a command that opens from `kind` shows for the `playing` item: greyed out when there is
-/// none, or else as the right-click rules say.
+/// How a command that takes a Spotify item of `kind` shows for the `playing` item: greyed out
+/// when there is none, or else as the right-click rules say.
 fn shown(playing: Option<&SpotifyItem>, kind: Kind) -> Shown {
 	playing.map_or(Shown::Greyed, |(item, _)| shown_among([*item], kind))
 }
@@ -287,31 +287,30 @@ mod tests {
 		command::<T>().execute(0, None).unwrap();
 	}
 
-	/// The entries Playing track shows, in menu order, with their flags.
+	/// The entries of `commands` that Playing track shows, in order, with their flags.
+	fn displayed(commands: impl IntoIterator<Item = MainMenuHandle>) -> Vec<(String, u32)> {
+		commands.into_iter().filter_map(|command| command.display(0)).collect()
+	}
+
+	/// The open entries Playing track shows, in menu order, with their flags.
 	fn shown() -> Vec<(String, u32)> {
-		[
-			command::<PlayingAlbum>().display(0),
-			command::<PlayingArtist>().display(0),
-			command::<PlayingRadio>().display(0),
-			command::<PlayingShow>().display(0),
-		]
-		.into_iter()
-		.flatten()
-		.collect()
+		displayed([
+			command::<PlayingAlbum>(),
+			command::<PlayingArtist>(),
+			command::<PlayingRadio>(),
+			command::<PlayingShow>(),
+		])
 	}
 
 	/// The copy entries Playing track shows, in menu order, with their flags.
 	fn copies_shown() -> Vec<(String, u32)> {
-		[
-			command::<PlayingCopyTrackLink>().display(0),
-			command::<PlayingCopyAlbumLink>().display(0),
-			command::<PlayingCopyArtistLink>().display(0),
-			command::<PlayingCopyEpisodeLink>().display(0),
-			command::<PlayingCopyShowLink>().display(0),
-		]
-		.into_iter()
-		.flatten()
-		.collect()
+		displayed([
+			command::<PlayingCopyTrackLink>(),
+			command::<PlayingCopyAlbumLink>(),
+			command::<PlayingCopyArtistLink>(),
+			command::<PlayingCopyEpisodeLink>(),
+			command::<PlayingCopyShowLink>(),
+		])
 	}
 
 	/// The popup a command shows when the playing track isn't a Spotify `what`.

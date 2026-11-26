@@ -798,10 +798,10 @@ mod tests {
 	use crate::bindings::Windows::Win32::{
 		BN_CLICKED, BS_AUTOCHECKBOX, CB_SETEDITSEL, CBS_AUTOHSCROLL, CBS_DROPDOWN,
 		CBS_DROPDOWNLIST, DS_CONTROL, DS_MODALFRAME, ES_MULTILINE, ES_READONLY, GetClientRect,
-		GetSystemMetrics, GetWindowTextW, HWND, LBS_NOTIFY, LPARAM, LVIS_SELECTED,
-		LVM_GETCOLUMNWIDTH, LVM_GETCOUNTPERPAGE, LVM_GETTOPINDEX, RECT, SM_CXVSCROLL, SendMessageW,
-		WM_CLOSE, WM_COMMAND, WPARAM, WS_BORDER, WS_CAPTION, WS_CHILD, WS_POPUP, WS_SYSMENU,
-		WS_TABSTOP, WS_VSCROLL,
+		GetSystemMetrics, HWND, LBS_NOTIFY, LPARAM, LVIS_SELECTED, LVM_GETCOLUMNWIDTH,
+		LVM_GETCOUNTPERPAGE, LVM_GETTOPINDEX, RECT, SM_CXVSCROLL, SendMessageW, WM_CLOSE,
+		WM_COMMAND, WPARAM, WS_BORDER, WS_CAPTION, WS_CHILD, WS_POPUP, WS_SYSMENU, WS_TABSTOP,
+		WS_VSCROLL,
 	};
 	use crate::template::{ControlClass, DialogItem, DialogTemplate, shell_font};
 	use crate::testing::{
@@ -941,14 +941,7 @@ mod tests {
 		let dialog =
 			create_modeless_dialog(hidden_window(), &template(MODELESS), Box::new(recorder))
 				.unwrap();
-		let mut caption = [0u16; 64];
-		let length = unsafe {
-			GetWindowTextW(HWND(dialog.hwnd() as _), windows_core::PWSTR(caption.as_mut_ptr()), 64)
-		};
-		assert_eq!(
-			String::from_utf16_lossy(&caption[..usize::try_from(length).unwrap()]),
-			"Log in to Spotify"
-		);
+		assert_eq!(dialog.title(), "Log in to Spotify");
 		assert_eq!(dialog.focused(), Some(104));
 		destroy(dialog);
 	}

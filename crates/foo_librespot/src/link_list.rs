@@ -103,7 +103,7 @@ pub fn template_with(
 	}
 }
 
-/// Whether control `id` sent `notification` to open the link picked in `list`: Open was pressed
+/// Whether control `id` sent `notification` to pick the link selected in `list`: OK was pressed
 /// or the list was double-clicked.
 pub fn is_pick(list: u16, id: u16, notification: u16) -> bool {
 	(id, notification) == (IDOK, BN_CLICKED) || (id, notification) == (list, LBN_DBLCLK)

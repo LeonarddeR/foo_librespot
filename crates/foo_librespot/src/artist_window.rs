@@ -1,6 +1,7 @@
-//! The window "Open artist…" shows for a track with several artists: it lists them, as Spotify
-//! names them, and opens the one picked as a playlist tab named after it, as [`open_in_tab`]
-//! opens any link. For a lookup that copies, it copies the web link of the one picked instead.
+//! The window "Open artist…" and "Copy artist link…" show for a track with several artists: it
+//! lists them, as Spotify names them, and opens the one picked as a playlist tab named after it,
+//! as [`open_in_tab`] opens any link. For a lookup that copies, it copies the web link of the one
+//! picked instead.
 //!
 //! What the window lists lives in a main-thread [`CHOICES`], and whether it opens or copies in
 //! [`MODE`]: showing the window sets them, and the window's handler reads them when the window

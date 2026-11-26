@@ -52,7 +52,7 @@ pub fn open_related(
 	);
 }
 
-/// What a failure calls `what`.
+/// What the console and a failure call `what`.
 const fn noun(what: &Related) -> &'static str {
 	match what {
 		Related::Album => "album",
@@ -148,12 +148,17 @@ mod tests {
 	use foxide2k_ui::testing::pump_messages;
 
 	use super::{Action, open_related};
-	use crate::artist_window;
+	use crate::artist_window::{self, Ticket};
 	use crate::testing::{
 		ALBUM_ID, GETTY_TRACK, KEITH_ID, getty_artists, getty_track, installed_api,
 		installed_backend, installed_clipboard, installed_prompt, wait_until,
 	};
 	use crate::window::brought_up;
+
+	/// Starts looking up `what` for the Getty track, named "In Christ Alone", holding `ticket`.
+	fn look_up_getty(what: Related, ticket: Option<Ticket>, action: Action) {
+		open_related(getty_track(), what, "In Christ Alone".to_owned(), ticket, action);
+	}
 
 	/// Waits until the work the lookup queued for the main thread has run.
 	fn run_main_thread_work(api: &FakeApi) {
@@ -182,10 +187,8 @@ mod tests {
 	fn several_artists_open_the_artist_window() {
 		let api = installed_api();
 		let fake = installed_backend();
-		open_related(
-			getty_track(),
+		look_up_getty(
 			Related::Artist,
-			"In Christ Alone".to_owned(),
 			Some(artist_window::take_ticket(Action::Open)),
 			Action::Open,
 		);
@@ -209,13 +212,7 @@ mod tests {
 	fn look_up_artists_while_loading() -> Dialog {
 		let wait = artist_window::show_loading(Action::Open);
 		let dialog = artist_window::WINDOW.current().unwrap();
-		open_related(
-			getty_track(),
-			Related::Artist,
-			"In Christ Alone".to_owned(),
-			Some(wait),
-			Action::Open,
-		);
+		look_up_getty(Related::Artist, Some(wait), Action::Open);
 		dialog
 	}
 
@@ -306,10 +303,7 @@ mod tests {
 		run_main_thread_work(api);
 		pump_messages();
 		assert_eq!(dialog.list_texts(artist_window::LIST), ["Keith Getty", "Kristyn Getty"]);
-		let look_up = |ticket| {
-			let title = "In Christ Alone".to_owned();
-			open_related(getty_track(), Related::Artist, title, Some(ticket), Action::Open);
-		};
+		let look_up = |ticket| look_up_getty(Related::Artist, Some(ticket), Action::Open);
 		fake.related_with(|_, _| Ok(keith_alone()));
 		look_up(earlier);
 		run_main_thread_work(api);
@@ -333,13 +327,7 @@ mod tests {
 		installed_backend();
 		artist_window::show_loading(Action::Open);
 		let dialog = artist_window::WINDOW.current().unwrap();
-		open_related(
-			getty_track(),
-			Related::Album,
-			"In Christ Alone".to_owned(),
-			None,
-			Action::Open,
-		);
+		look_up_getty(Related::Album, None, Action::Open);
 		run_main_thread_work(api);
 		assert_eq!(api.location_requests(), [[format!("sptf://spotify:album:{ALBUM_ID}")]]);
 		assert_eq!(artist_window::WINDOW.current(), Some(dialog));
@@ -354,20 +342,16 @@ mod tests {
 		artist_window::show_loading(Action::Open);
 		let dialog = artist_window::WINDOW.current().unwrap();
 		fake.related_with(|_, _| Ok(keith_alone()));
-		open_related(
-			getty_track(),
+		look_up_getty(
 			Related::Artist,
-			"In Christ Alone".to_owned(),
 			Some(artist_window::take_ticket(Action::Open)),
 			Action::Open,
 		);
 		run_main_thread_work(api);
 		assert_eq!(api.location_requests(), [[format!("sptf://spotify:artist:{KEITH_ID}")]]);
 		fake.related_with(|_, _| Err(CoreError::Unavailable("gone".to_owned())));
-		open_related(
-			getty_track(),
+		look_up_getty(
 			Related::Artist,
-			"In Christ Alone".to_owned(),
 			Some(artist_window::take_ticket(Action::Open)),
 			Action::Open,
 		);
@@ -405,13 +389,7 @@ mod tests {
 		let fake = installed_backend();
 		let prompt = installed_prompt();
 		fake.require_login();
-		open_related(
-			getty_track(),
-			Related::Radio,
-			"In Christ Alone".to_owned(),
-			None,
-			Action::Open,
-		);
+		look_up_getty(Related::Radio, None, Action::Open);
 		wait_until(|| prompt.shown() == 1);
 		assert_eq!(fake.logins_started(), 1);
 		std::thread::sleep(std::time::Duration::from_millis(200));
@@ -424,13 +402,7 @@ mod tests {
 		let api = installed_api();
 		let fake = installed_backend();
 		fake.related_with(|_, _| Err(CoreError::Aborted));
-		open_related(
-			getty_track(),
-			Related::Album,
-			"In Christ Alone".to_owned(),
-			None,
-			Action::Open,
-		);
+		look_up_getty(Related::Album, None, Action::Open);
 		wait_until(|| fake.related_calls().len() == 1);
 		std::thread::sleep(std::time::Duration::from_millis(200));
 		assert_eq!(api.run_main_thread(), 0);
@@ -442,13 +414,7 @@ mod tests {
 		let api = installed_api();
 		installed_backend();
 		api.remove_services(playlist::MANAGER_IID);
-		open_related(
-			getty_track(),
-			Related::Album,
-			"In Christ Alone".to_owned(),
-			None,
-			Action::Open,
-		);
+		look_up_getty(Related::Album, None, Action::Open);
 		run_main_thread_work(api);
 		assert_eq!(
 			api.popups(),
@@ -468,8 +434,7 @@ mod tests {
 		let api = installed_api();
 		installed_backend();
 		let clipboard = installed_clipboard();
-		let title = "In Christ Alone".to_owned();
-		open_related(getty_track(), Related::Album, title, None, Action::Copy);
+		look_up_getty(Related::Album, None, Action::Copy);
 		run_main_thread_work(api);
 		assert_eq!(clipboard.texts(), [format!("https://open.spotify.com/album/{ALBUM_ID}")]);
 		assert!(
@@ -487,8 +452,7 @@ mod tests {
 		let fake = installed_backend();
 		let clipboard = installed_clipboard();
 		fake.related_with(|_, _| Err(CoreError::Unavailable("gone".to_owned())));
-		let title = "In Christ Alone".to_owned();
-		open_related(getty_track(), Related::Album, title, None, Action::Copy);
+		look_up_getty(Related::Album, None, Action::Copy);
 		wait_until(|| !api.popups().is_empty());
 		assert_eq!(
 			api.popups(),
@@ -515,8 +479,7 @@ mod tests {
 		let prompt = installed_prompt();
 		let clipboard = installed_clipboard();
 		fake.require_login();
-		let title = "In Christ Alone".to_owned();
-		open_related(getty_track(), Related::Album, title, None, Action::Copy);
+		look_up_getty(Related::Album, None, Action::Copy);
 		wait_until(|| prompt.shown() == 1);
 		assert_eq!(fake.logins_started(), 1);
 		std::thread::sleep(std::time::Duration::from_millis(200));
@@ -532,8 +495,7 @@ mod tests {
 		let clipboard = installed_clipboard();
 		fake.related_with(|_, _| Ok(keith_alone()));
 		let ticket = Some(artist_window::take_ticket(Action::Copy));
-		let title = "In Christ Alone".to_owned();
-		open_related(getty_track(), Related::Artist, title, ticket, Action::Copy);
+		look_up_getty(Related::Artist, ticket, Action::Copy);
 		run_main_thread_work(api);
 		assert_eq!(clipboard.texts(), [format!("https://open.spotify.com/artist/{KEITH_ID}")]);
 		assert!(
@@ -549,13 +511,7 @@ mod tests {
 		let api = installed_api();
 		installed_backend();
 		api.remove_services(main_thread::MANAGER_IID);
-		open_related(
-			getty_track(),
-			Related::Album,
-			"In Christ Alone".to_owned(),
-			None,
-			Action::Open,
-		);
+		look_up_getty(Related::Album, None, Action::Open);
 		wait_until(|| !api.popups().is_empty());
 		assert_eq!(
 			api.popups(),

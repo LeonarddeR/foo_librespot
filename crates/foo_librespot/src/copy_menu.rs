@@ -7,9 +7,7 @@
 //! menu would show; when nothing in the selection fits, a popup says what to select.
 
 use std::collections::HashSet;
-use std::ops::ControlFlow;
 
-use foo_librespot_core::link::parse_item;
 use foo_librespot_core::related::Related;
 use foxide2k::contextmenu::{ContextMenuCommand, ContextMenuGroup, Shown};
 use foxide2k::error::Result;
@@ -21,7 +19,8 @@ use crate::clipboard::copy_links;
 use crate::errors::show_message;
 use crate::related::Action;
 use crate::spotify_menu::{
-	Kind, Source, SpotifyGroup, SpotifyItem, open, open_artists, shown_for, spotify_items, title_of,
+	Kind, Source, SpotifyGroup, SpotifyItem, open, open_artists, shown_for, shown_for_any,
+	spotify_items, title_of,
 };
 
 /// Copies the web links of the selected tracks.
@@ -35,7 +34,7 @@ impl ContextMenuCommand for CopyTrackLink {
 	const SORT_PRIORITY: f64 = 4.0;
 
 	fn shown(selection: &HandleList<'_>) -> Shown {
-		shown_for_any(selection, Kind::Track)
+		shown_for_any(selection, Some(Kind::Track))
 	}
 
 	fn execute(selection: &HandleList<'_>) -> Result<()> {
@@ -96,7 +95,7 @@ impl ContextMenuCommand for CopyEpisodeLink {
 	const SORT_PRIORITY: f64 = 7.0;
 
 	fn shown(selection: &HandleList<'_>) -> Shown {
-		shown_for_any(selection, Kind::Episode)
+		shown_for_any(selection, Some(Kind::Episode))
 	}
 
 	fn execute(selection: &HandleList<'_>) -> Result<()> {
@@ -123,16 +122,6 @@ impl ContextMenuCommand for CopyShowLink {
 		open(spotify_items(selection), Source::Selection, Self::NAME, Related::Show, Action::Copy);
 		Ok(())
 	}
-}
-
-/// Enabled once a path names a Spotify item of `kind`; hidden when none does or the selection
-/// can't be read.
-fn shown_for_any(selection: &HandleList<'_>, kind: Kind) -> Shown {
-	let found = selection.try_for_each_path(|path| match parse_item(path) {
-		Some(item) if Kind::of(item) == kind => ControlFlow::Break(()),
-		_ => ControlFlow::Continue(()),
-	});
-	if matches!(found, Ok(ControlFlow::Break(()))) { Shown::Enabled } else { Shown::Hidden }
 }
 
 /// Copies the web links of the Spotify items of `kind` in `items`, taken from `source`, each once,
@@ -175,7 +164,7 @@ mod tests {
 	use foo_librespot_core::SpotifyId;
 	use foo_librespot_core::link::LinkKind;
 	use foo_librespot_core::related::{Found, Opened, Related};
-	use foxide2k::abi::contextmenu::{ENABLED_DEFAULT_ON, FLAG_DISABLED, FLAG_GRAYED};
+	use foxide2k::abi::contextmenu::ENABLED_DEFAULT_ON;
 	use foxide2k::contextmenu::ContextMenuGroup;
 	use foxide2k::guid::Guid;
 	use foxide2k::popup::PopupIcon;
@@ -188,20 +177,14 @@ mod tests {
 	use crate::artist_window::{LIST, WINDOW};
 	use crate::spotify_menu::SpotifyGroup;
 	use crate::testing::{
-		ALBUM_ID, BOTH_GETTYS, EPISODE, EPISODE_ID, GETTY_TRACK, LOCAL, NO_FIELDS, OTHER_TRACK,
-		TRACK_ID, choose, command, entry, episode, getty_track, installed_api,
-		installed_api_and_backend, installed_clipboard, other_track, press, wait_until,
+		ALBUM_ID, BOTH_GETTYS, EPISODE, EPISODE_ID, GETTY_TRACK, GREYED, LOCAL, NO_FIELDS,
+		OTHER_TRACK, TRACK_ID, choose, command, entry, episode, getty_track, installed_api,
+		installed_api_and_backend, installed_clipboard, other_track, press, select, wait_until,
 	};
-
-	const GREYED: u32 = FLAG_DISABLED | FLAG_GRAYED;
 
 	/// What foobar2000 stores for the episode "Singing the Psalms".
 	const PSALMS: FakeFields<'static> =
 		&[("ARTIST", &["Sing! Podcast"]), ("TITLE", &["Singing the Psalms"])];
-
-	fn select(tracks: &[(&str, FakeFields<'_>)]) -> FakeHandleList {
-		*FakeHandleList::with_meta(tracks)
-	}
 
 	/// The copy entries the Spotify submenu shows for `data`, in menu order, with their flags.
 	fn shown(data: &FakeHandleList) -> Vec<(String, u32)> {
