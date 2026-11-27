@@ -1367,16 +1367,38 @@ mod loader {
 
 	type GetInterface = unsafe extern "C" fn(*mut Api, *mut c_void) -> *mut Client;
 
-	/// The DLL of the component `name` from the build that made this test program. Cargo writes
-	/// it next to the test, from the same build, with the same profile, features and target
-	/// folder, so no separate build is needed. `override_var`, when set, names another DLL.
+	/// The DLL of the component `name` from the build that made this test program, with the same
+	/// profile, features and target folder, so no separate build is needed. It is the DLL next to
+	/// the test program, or else the newest one in the folders beside the test program's folder.
+	/// `override_var`, when set, names another DLL.
 	pub fn built_dll(name: &str, override_var: &str) -> PathBuf {
 		if let Some(path) = std::env::var_os(override_var) {
 			return PathBuf::from(path);
 		}
-		std::env::current_exe()
+		let next_to_test = std::env::current_exe()
 			.expect("the test program's path")
-			.with_file_name(format!("{name}.dll"))
+			.with_file_name(format!("{name}.dll"));
+		if next_to_test.exists() {
+			return next_to_test;
+		}
+		newest_beside(&next_to_test).unwrap_or(next_to_test)
+	}
+
+	/// The most recently written file with `path`'s name, in the folder of the same name in each
+	/// folder beside the one that holds `path`'s folder.
+	fn newest_beside(path: &Path) -> Option<PathBuf> {
+		let folder = path.parent()?;
+		let folder_name = folder.file_name()?;
+		let file_name = path.file_name()?;
+		std::fs::read_dir(folder.parent()?.parent()?)
+			.ok()?
+			.filter_map(|unit| {
+				let candidate = unit.ok()?.path().join(folder_name).join(file_name);
+				let written = candidate.metadata().ok()?.modified().ok()?;
+				Some((written, candidate))
+			})
+			.max_by_key(|(written, _)| *written)
+			.map(|(_, candidate)| candidate)
 	}
 
 	/// Fails unless nextest runs this test, in its own process. A loaded component keeps one host
